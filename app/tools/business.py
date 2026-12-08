@@ -1,0 +1,151 @@
+"""业务工具适配器，负责校验输入并转换服务结果。"""
+
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any, Literal, TypeVar
+
+from pydantic import BaseModel, ValidationError
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
+
+from app.core.config import PROJECT_ROOT
+from app.core.security import PermissionDenied, UserContext
+from app.rag.embedding import EmbeddingProvider
+from app.rag.knowledge import KnowledgeService, RetrievalError
+from app.services.device_service import DeviceNotFound, DeviceService
+from app.services.ticket_service import TicketService
+from app.tools.schemas import (
+    CreateTicketInput,
+    GetDeviceInput,
+    SearchKnowledgeInput,
+    SearchTicketsInput,
+)
+
+ErrorCode = Literal[
+    "VALIDATION_ERROR", "NOT_FOUND", "PERMISSION_DENIED", "RETRIEVAL_ERROR", "DB_ERROR"
+]
+ToolData = dict[str, Any] | list[dict[str, Any]]
+Input = TypeVar("Input", bound=BaseModel)
+
+
+class ToolError(BaseModel):
+    code: ErrorCode
+    message: str
+
+
+class ToolResult(BaseModel):
+    success: bool
+    data: ToolData | None = None
+    error: ToolError | None = None
+
+
+def _failure(code: ErrorCode, message: str) -> ToolResult:
+    return ToolResult(success=False, error=ToolError(code=code, message=message))
+
+
+class BusinessTools:
+    """每次调用独占一个会话，调用者单独传入后端认证过的用户身份。"""
+
+    def __init__(
+        self,
+        session_factory: Callable[[], Session],
+        *,
+        embedding_provider: EmbeddingProvider | None = None,
+        project_root: Path = PROJECT_ROOT,
+    ) -> None:
+        self.session_factory = session_factory
+        self.embedding_provider = embedding_provider
+        self.project_root = project_root
+
+    def _invoke(
+        self,
+        arguments: object,
+        schema: type[Input],
+        action: Callable[[Session, Input], ToolData],
+    ) -> ToolResult:
+        try:
+            values = schema.model_validate(arguments)
+        except ValidationError:
+            return _failure("VALIDATION_ERROR", "工具参数无效，请检查必填字段、类型和取值范围。")
+
+        try:
+            with self.session_factory() as session:
+                data = action(session, values)
+            return ToolResult(success=True, data=data)
+        except DeviceNotFound:
+            return _failure("NOT_FOUND", "设备不存在。")
+        except PermissionDenied:
+            return _failure("PERMISSION_DENIED", "无权访问该资源。")
+        except RetrievalError:
+            return _failure("RETRIEVAL_ERROR", "知识检索失败。")
+        except SQLAlchemyError:
+            return _failure("DB_ERROR", "数据库操作失败。")
+
+    def search_knowledge(self, arguments: object, *, user_context: UserContext) -> ToolResult:
+        def search(session: Session, values: SearchKnowledgeInput) -> ToolData:
+            service = KnowledgeService(
+                session, user_context,
+                embedding_provider=self.embedding_provider,
+                project_root=self.project_root,
+            )
+            hits = service.search_knowledge(
+                values.query, device_id=values.device_id, top_k=values.top_k
+            )
+            return [
+                {
+                    "chunk_id": chunk.chunk_id,
+                    "document_id": chunk.document_id,
+                    "document_title": chunk.document_title,
+                    "page_number": chunk.page_number,
+                    "content": chunk.content,
+                    "retrieval_score": score,
+                    "document_version": chunk.document_version,
+                    "applicable_model": chunk.applicable_model,
+                }
+                for chunk, score in hits
+            ]
+        return self._invoke(arguments, SearchKnowledgeInput, search)
+
+    def get_device(self, arguments: object, *, user_context: UserContext) -> ToolResult:
+        def get(session: Session, values: GetDeviceInput) -> ToolData:
+            device = DeviceService(session, user_context).get_device(values.device_id)
+            return {
+                "device_id": device.id,
+                "store_id": device.store_id,
+                "device_type": device.device_type,
+                "model": device.model,
+                "status": device.status,
+            }
+        return self._invoke(arguments, GetDeviceInput, get)
+
+    def search_tickets(self, arguments: object, *, user_context: UserContext) -> ToolResult:
+        def search(session: Session, values: SearchTicketsInput) -> ToolData:
+            tickets = TicketService(session, user_context).search_tickets(
+                values.device_id, status=values.status, limit=values.limit
+            )
+            return [
+                {
+                    "ticket_id": ticket.id,
+                    **ticket.model_dump(
+                        mode="json", include={"issue_type", "description", "status", "created_at"}
+                    ),
+                }
+                for ticket in tickets
+            ]
+        return self._invoke(arguments, SearchTicketsInput, search)
+
+    def create_ticket(self, arguments: object, *, user_context: UserContext) -> ToolResult:
+        def create(session: Session, values: CreateTicketInput) -> ToolData:
+            ticket = TicketService(session, user_context).create_ticket(**values.model_dump())
+            return {
+                "ticket_id": ticket.id,
+                "status": ticket.status,
+                "execution_result": {
+                    "success": True,
+                    "device_id": ticket.device_id,
+                    "store_id": ticket.store_id,
+                    "reported_by": ticket.reported_by,
+                    "created_at": ticket.created_at.isoformat(),
+                },
+            }
+        return self._invoke(arguments, CreateTicketInput, create)

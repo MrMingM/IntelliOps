@@ -1,0 +1,32 @@
+[project]
+name = "intelliops"
+version = "0.1.0"
+description = "IntelliOps: 面向企业连锁门店设备巡检与异常处置的可靠性增强 Agent 系统"
+requires-python = ">=3.11"
+dependencies = [
+    "sqlalchemy>=2.0,<3.0",
+    "pydantic>=2.0,<3.0",
+    "python-dotenv>=1.0,<2.0",
+    "fastapi>=0.110",
+    "faiss-cpu>=1.10,<2.0",
+    "numpy>=1.25,<3.0",
+    "jieba>=0.42.1,<0.43",
+    "rank-bm25>=0.2.2,<0.3",
+    "openai>=1.0,<3.0",
+]
+
+[project.optional-dependencies]
+# 仅在切换到 MySQL 时安装：pip install -e ".[mysql]"
+mysql = ["pymysql>=1.1"]
+dev = ["pytest>=7.4"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
