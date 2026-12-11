@@ -3,12 +3,19 @@ from typing import Literal
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+
+from app.core.database import is_active_ticket_unique_violation
 
 from app.core.security import UserContext
 from app.models.ticket import ACTIVE_TICKET_STATUSES, FINISHED_TICKET_STATUSES, Ticket
 from app.repositories.ticket_repo import TicketRepository
 from app.services.device_service import DeviceService
+
+
+def normalize_issue_type(issue_type: str) -> str:
+    return issue_type.strip().lower()
 
 
 class NewTicket(BaseModel):
@@ -32,6 +39,18 @@ class TicketView(BaseModel):
     description: str
     status: str
     created_at: datetime
+
+
+class DuplicateActiveTicketError(Exception):
+    def __init__(
+        self, device_id: str, issue_type: str, existing_ticket: TicketView | None = None,
+    ) -> None:
+        super().__init__("同一设备已有同类未完成工单，未重复创建。"
+                         if existing_ticket is not None
+                         else "同类工单发生并发冲突，当前未能确认已有工单。")
+        self.device_id = device_id
+        self.issue_type = issue_type
+        self.existing_ticket = existing_ticket
 
 
 class DeviceTicketOverview(BaseModel):
@@ -86,8 +105,14 @@ class TicketService:
     ) -> TicketView:
         """用本次调用独占的会话完成建单事务，并在提交后返回记录。"""
         values = NewTicket(device_id=device_id, issue_type=issue_type, description=description)
+        values = NewTicket(**{**values.model_dump(), "issue_type": normalize_issue_type(values.issue_type)})
         try:
             device = self.devices.get_device(values.device_id)
+            existing = self.tickets.find_active_by_device_and_issue(device.id, values.issue_type)
+            if existing is not None:
+                raise DuplicateActiveTicketError(
+                    device.id, values.issue_type, TicketView.model_validate(existing),
+                )
             ticket = self.tickets.add(
                 Ticket(
                     id=uuid4().hex,
@@ -101,6 +126,18 @@ class TicketService:
             )
             view = TicketView.model_validate(ticket)
             self.session.commit()
+        except IntegrityError as exc:
+            self.session.rollback()
+            if not is_active_ticket_unique_violation(exc):
+                raise
+            # 新事务重新授权并核验获胜工单；如果它已结案，不虚构工单信息。
+            try:
+                device = self.devices.get_device(values.device_id)
+                existing = self.tickets.find_active_by_device_and_issue(device.id, values.issue_type)
+                existing_view = TicketView.model_validate(existing) if existing is not None else None
+            finally:
+                self.session.rollback()
+            raise DuplicateActiveTicketError(device.id, values.issue_type, existing_view) from exc
         except BaseException:
             self.session.rollback()
             raise

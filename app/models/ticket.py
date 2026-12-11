@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, Text
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, utcnow
@@ -17,6 +17,11 @@ class Ticket(Base):
             "status IN ('OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED')",
             name="status_valid",
         ),
+        Index(
+            "uq_tickets_active_device_issue", "device_id", "issue_type", unique=True,
+            sqlite_where=text("status IN ('OPEN', 'IN_PROGRESS')"),
+            postgresql_where=text("status IN ('OPEN', 'IN_PROGRESS')"),
+        ).ddl_if(dialect=("sqlite", "postgresql")),
     )
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True)

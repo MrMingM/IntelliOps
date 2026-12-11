@@ -13,7 +13,7 @@ from app.core.security import PermissionDenied, UserContext
 from app.rag.embedding import EmbeddingProvider
 from app.rag.knowledge import KnowledgeService, RetrievalError
 from app.services.device_service import DeviceNotFound, DeviceService
-from app.services.ticket_service import TicketService
+from app.services.ticket_service import DuplicateActiveTicketError, TicketService
 from app.tools.schemas import (
     CreateTicketInput,
     GetDeviceInput,
@@ -22,7 +22,7 @@ from app.tools.schemas import (
 )
 
 ErrorCode = Literal[
-    "VALIDATION_ERROR", "NOT_FOUND", "PERMISSION_DENIED", "RETRIEVAL_ERROR", "DB_ERROR"
+    "VALIDATION_ERROR", "NOT_FOUND", "PERMISSION_DENIED", "RETRIEVAL_ERROR", "DB_ERROR", "BUSINESS_CONFLICT"
 ]
 ToolData = dict[str, Any] | list[dict[str, Any]]
 Input = TypeVar("Input", bound=BaseModel)
@@ -78,6 +78,17 @@ class BusinessTools:
             return _failure("PERMISSION_DENIED", "无权访问该资源。")
         except RetrievalError:
             return _failure("RETRIEVAL_ERROR", "知识检索失败。")
+        except DuplicateActiveTicketError as exc:
+            ticket = exc.existing_ticket
+            data = None if ticket is None else {"existing_ticket": {
+                "ticket_id": ticket.id, "device_id": ticket.device_id,
+                "issue_type": ticket.issue_type, "status": ticket.status,
+                "created_at": ticket.created_at.isoformat(),
+            }}
+            return ToolResult(
+                success=False, data=data,
+                error=ToolError(code="BUSINESS_CONFLICT", message=str(exc)),
+            )
         except SQLAlchemyError:
             return _failure("DB_ERROR", "数据库操作失败。")
 

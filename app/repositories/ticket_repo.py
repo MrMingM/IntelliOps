@@ -3,7 +3,7 @@ from collections.abc import Sequence
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models.ticket import Ticket
+from app.models.ticket import ACTIVE_TICKET_STATUSES, Ticket
 
 
 class TicketRepository:
@@ -33,6 +33,14 @@ class TicketRepository:
         if limit is not None:
             stmt = stmt.limit(limit)
         return self.session.scalars(stmt).all()
+
+    def find_active_by_device_and_issue(self, device_id: str, issue_type: str) -> Ticket | None:
+        stmt = select(Ticket).where(
+            Ticket.device_id == device_id,
+            Ticket.issue_type == issue_type,
+            Ticket.status.in_(ACTIVE_TICKET_STATUSES),
+        )
+        return self.session.scalars(stmt).one_or_none()
 
     def add(self, ticket: Ticket) -> Ticket:
         self.session.add(ticket)

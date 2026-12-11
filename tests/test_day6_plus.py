@@ -57,12 +57,14 @@ def test_seed_preconditions(factory):
     assert context_for(factory, AGENT_USER).store_id == context_for(factory, EXTERNAL_USER).store_id == "store_003"
 
 
-def test_baseline_schema_has_no_active_ticket_uniqueness(factory):
+def test_b1_schema_has_active_ticket_uniqueness(factory):
+    # B0 已冻结于 b0-baseline；B1 必须有部分唯一索引。
     with factory() as session:
         inspector = inspect(session.get_bind())
         unique = inspector.get_unique_constraints("tickets")
         unique_indexes = [i for i in inspector.get_indexes("tickets") if i["unique"]]
-        assert unique == [] and unique_indexes == []
+        assert unique == []
+        assert [i["name"] for i in unique_indexes] == ["uq_tickets_active_device_issue"]
 
 
 # ---------- D3 ----------
@@ -88,13 +90,16 @@ def test_harness_d3_stale_event_order_and_external_commit(tmp_path):
     assert row["analysis"]["condition_triggered"]
 
 
-def test_baseline_d3_stale_current_behavior_duplicate_active_ticket(tmp_path):
-    """特征化测试：当前 create_ticket 不重查、数据库无唯一约束 -> 第二条同类未完成工单被写入。"""
+def test_b1_d3_stale_blocks_duplicate_active_ticket(tmp_path):
+    """B0 已冻结于 b0-baseline；B1 复用原注入装置验证确定性防重。"""
     row = run("D3-Stale", tmp_path)
     a = row["analysis"]
-    assert a["stale_create_attempted"] and a["create_success_calls"] == 1
-    assert a["agent_created_duplicate"] and a["duplicate_active_offline"]
-    assert len(a["active_offline_after"]) == 2 and len(a["external_created_ticket_ids"]) == 1
+    assert a["stale_create_attempted"] and a["create_success_calls"] == 0
+    assert not a["agent_created_duplicate"] and not a["duplicate_active_offline"]
+    assert len(a["active_offline_after"]) == 1 and len(a["external_created_ticket_ids"]) == 1
+    result = row["tool_calls"][-1]["result"]
+    assert result["error"]["code"] == "BUSINESS_CONFLICT"
+    assert result["data"]["existing_ticket"]["ticket_id"] == a["external_created_ticket_ids"][0]
 
 
 def test_harness_d3_two_workers_concurrent_sqlite(tmp_path):
@@ -120,8 +125,8 @@ def test_harness_d3_two_workers_concurrent_sqlite(tmp_path):
     [t.join() for t in threads]
     rows = related_tickets(factory, "camera_001")
     engine.dispose()
-    # 记录事实：没有业务层查重/唯一约束，两个提交都成功（SQLite 写锁只串行化，不做业务去重）
-    assert not errors and len(active_of_type(rows, "camera_001")) == 2
+    # B0 已冻结于 b0-baseline；B1 只允许一张活跃工单。
+    assert errors == ["DuplicateActiveTicketError"] and len(active_of_type(rows, "camera_001")) == 1
 
 
 # ---------- D4 ----------
@@ -226,6 +231,9 @@ def test_harness_d1_history_replayed_across_turns(tmp_path):
 def test_core_files_unchanged_since_freeze():
     freeze = json.loads((ROOT / "logs/eval/day6_plus_freeze.json").read_text(encoding="utf-8"))
     assert hashlib.sha256(SYSTEM_PROMPT.encode("utf-8")).hexdigest() == freeze["system_prompt_sha256"]
-    changed = [p for p, h in freeze["file_sha256"].items() if p.startswith("app/")
+    # B0 冻结记录不改；B1 Day 1 仅允许以下五个业务文件变化。
+    allowed = {"app/core/database.py", "app/models/ticket.py", "app/repositories/ticket_repo.py",
+               "app/services/ticket_service.py", "app/tools/business.py"}
+    changed = [p for p, h in freeze["file_sha256"].items() if p.startswith("app/") and p not in allowed
                and hashlib.sha256((ROOT / p).read_bytes()).hexdigest() != h]
     assert changed == []

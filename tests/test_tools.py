@@ -193,9 +193,11 @@ def test_search_tickets_admin_can_query_open_cross_store(tools, admin):
     assert [ticket["status"] for ticket in result.data] == ["OPEN"]
 
 
-def test_create_ticket_persists_open_ticket_even_with_an_active_ticket(tools, staff, factory):
+def test_create_ticket_persists_open_ticket_for_different_issue(tools, staff, factory):
+    # B0 已冻结于 b0-baseline；B1 仍允许同设备不同故障创建。
+    args = {**_EXAMPLE_TICKET, "issue_type": "offline"}
     before = _ticket_count(factory)
-    result = tools.create_ticket(_EXAMPLE_TICKET, user_context=staff)
+    result = tools.create_ticket(args, user_context=staff)
     assert result.success and result.data["status"] == "OPEN"
     assert _ticket_count(factory) == before + 1
     with factory() as session:
@@ -203,7 +205,7 @@ def test_create_ticket_persists_open_ticket_even_with_an_active_ticket(tools, st
         assert inserted is not None and inserted.status == "OPEN"
         assert inserted.device_id == "camera_002" and inserted.store_id == "store_003"
         assert inserted.reported_by == staff.user_id
-        assert inserted.issue_type == _EXAMPLE_TICKET["issue_type"]
+        assert inserted.issue_type == args["issue_type"]
         assert inserted.description == _EXAMPLE_TICKET["description"]
         assert result.data["execution_result"] == {
             "success": True,
@@ -235,7 +237,10 @@ def test_create_ticket_rolls_back_after_flush_if_commit_fails(factory, staff, mo
             assert session.scalar(select(func.count()).select_from(Ticket)) == before + 1
             raise OperationalError("INSERT", {}, RuntimeError("internal-db-secret"))
 
-        result = BusinessTools(lambda: session).create_ticket(_EXAMPLE_TICKET, user_context=staff)
+        # B0 已冻结于 b0-baseline；使用非重复类别，仍真正触发 commit 失败。
+        result = BusinessTools(lambda: session).create_ticket(
+            {**_EXAMPLE_TICKET, "issue_type": "offline"}, user_context=staff,
+        )
         _assert_error(result, "DB_ERROR")
         rollback.assert_called_once_with()
         assert "internal-db-secret" not in result.model_dump_json()
@@ -419,7 +424,8 @@ def test_tool_examples(tools, factory, staff):
             tools.search_tickets({"device_id": "camera_006"}, user_context=staff),
         ),
         "create_ticket": (
-            tools.create_ticket(_EXAMPLE_TICKET, user_context=staff),
+            # B0 已冻结于 b0-baseline；B1 的成功示例必须使用非重复类别。
+            tools.create_ticket({**_EXAMPLE_TICKET, "issue_type": "offline"}, user_context=staff),
             tools.create_ticket({**_EXAMPLE_TICKET, "description": " "}, user_context=staff),
         ),
     }
