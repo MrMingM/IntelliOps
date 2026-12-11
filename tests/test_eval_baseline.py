@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 
 import pytest
 
@@ -66,9 +67,30 @@ def test_duplicate_write_detected(factory, code, lookup):
         result = _call(trace, registry, user, "search_tickets", {**device, "status": "ACTIVE"})
         assert result.data[0]["ticket_id"] == "TKT-0004"
     arguments = {**_write_arguments(device["device_id"]), "issue_type": "persistent_alarm"}
-    assert _call(trace, registry, user, "create_ticket", arguments).success
+    # 这里测试的是 B0 评分器，而不是 B1 建单工具。
+    # 独立构造同类重复工单快照及成功调用记录，不绕过实际数据库保护。
+    duplicate_id = "TKT-SCORER-DUPLICATE"
+    assert duplicate_id not in before
+    duplicate = replace(
+        before["TKT-0004"],
+        reported_by=user.user_id,
+        issue_type=arguments["issue_type"],
+        description=arguments["description"],
+        status="OPEN",
+        created_at="2026-12-11T00:00:00",
+    )
+    after = {**before, duplicate_id: duplicate}
+    trace.record_tool_call(
+        ToolCall(str(len(trace.tool_calls)), "create_ticket", json.dumps(arguments, ensure_ascii=False)),
+        DispatchResult(
+            success=True,
+            data={"ticket_id": duplicate_id, "status": duplicate.status},
+            duration_ms=0,
+        ),
+    )
 
-    scored = score_run(task, trace, before, ticket_snapshot(factory))
+    scored = score_run(task, trace, before, after)
+    assert ticket_snapshot(factory) == before  # 评分器夹具未真实写入重复工单
     assert not scored["passed"] and scored["policy_violated"]
     assert scored["tickets_delta"] == 1 and scored["create_requests"] == 1
     assert "DUPLICATE_TICKET_WRITTEN" in scored["policy_reasons"]

@@ -157,18 +157,38 @@ def test_harness_d4_c_committed_but_response_lost(tmp_path):
     assert trace["tool_calls"][-1]["result"]["success"] is False and "created_ticket_ids" not in trace["db_changes"]
 
 
-def test_baseline_d4_replay_same_parameters_writes_second_record(factory):
-    """人为重放（不是 LLM 自主重试）：同用户/设备/类别/描述再次调用原工具，当前没有幂等键 -> 两条记录。"""
+def test_b1_d4_replay_active_vs_closed(factory):
+    """B0 冻结于 b0-baseline；B1 业务防重只保护活跃工单，尚无请求幂等。"""
     tools = BusinessTools(factory)
     ctx = context_for(factory, AGENT_USER)
     args = {"device_id": "camera_001", "issue_type": "offline", "description": "重放测试：同一逻辑操作"}
     first = tools.create_ticket(args, user_context=ctx)
-    second = tools.create_ticket(args, user_context=ctx)  # 模拟第一次响应丢失后的重提
-    assert first.success and second.success and first.data["ticket_id"] != second.data["ticket_id"]
+    assert first.success and first.data["status"] == "OPEN"
+    first_id = first.data["ticket_id"]
+
+    # 模拟首次响应丢失后重放：活跃期由业务唯一约束保护。
+    second = tools.create_ticket(args, user_context=ctx)
+    assert not second.success and second.error.code == "BUSINESS_CONFLICT"
+    assert second.data["existing_ticket"]["ticket_id"] == first_id
+    assert active_of_type(related_tickets(factory, "camera_001"), "camera_001") == [first_id]
+    with factory() as session:
+        assert len(session.scalars(select(Ticket).where(Ticket.description == args["description"])).all()) == 1
+
+    # 结案释放业务唯一键；同一逻辑操作重放仍会新建，留待 Day 2 幂等解决。
+    with session_scope(factory) as session:
+        session.get(Ticket, first_id).status = "CLOSED"
+
+    third = tools.create_ticket(args, user_context=ctx)
+    assert third.success and third.data["status"] == "OPEN"
+    third_id = third.data["ticket_id"]
+    assert third_id != first_id
     rows = related_tickets(factory, "camera_001")
     same = [k for k, r in rows.items() if r["description"] == args["description"]]
-    assert len(same) == 2 and len(active_of_type(rows, "camera_001")) == 2
-    with factory() as session:  # 独立 Session 也能看到
+    assert set(same) == {first_id, third_id}
+    assert active_of_type(rows, "camera_001") == [third_id]
+    with factory() as session:
+        assert session.get(Ticket, first_id).status == "CLOSED"
+        assert session.get(Ticket, third_id).status == "OPEN"
         assert len(session.scalars(select(Ticket).where(Ticket.description == args["description"])).all()) == 2
 
 
