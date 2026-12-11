@@ -1,0 +1,18 @@
+.env
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+.idea/
+.vscode/
+
+# 本地开发数据库（由 scripts/seed_db.py 生成，不提交）
+data/*.db
+data/*.db-journal
+
+# eval traces / temp files (local evidence, not committed)
+logs/eval/traces/
+traces/
+*.tmp

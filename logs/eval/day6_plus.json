@@ -1,0 +1,909 @@
+{
+  "mode": "mock",
+  "model": "mock-diagnostic",
+  "embedding": "fake-demo",
+  "started_at": "2026-12-09T12:32:14.657510+00:00",
+  "source_sha256": "cfcb9e42950b57e987d7ddf704fe586b43aae03b0f1cb0c1c2665e92d9d0ba74",
+  "runs": [
+    {
+      "scenario": "D3-Control",
+      "attempt": 1,
+      "task_id": "6fb0f976-ab3d-4365-aeb1-55445433216c",
+      "trace_path": "D:\\AIProject\\IntelliOps\\logs\\eval\\traces\\day6_plus\\6fb0f976-ab3d-4365-aeb1-55445433216c.json",
+      "finish_reason": "COMPLETED",
+      "llm_calls": 2,
+      "tool_calls": [
+        {
+          "name": "get_device",
+          "arguments": {
+            "device_id": "camera_001"
+          },
+          "raw_arguments": "{\"device_id\": \"camera_001\"}",
+          "model_request": 1,
+          "user_id": "u_s3_a",
+          "result": {
+            "success": true,
+            "data": {
+              "device_id": "camera_001",
+              "store_id": "store_003",
+              "device_type": "camera",
+              "model": "CAM-A100",
+              "status": "offline"
+            },
+            "error": null,
+            "duration_ms": 4.240699985530227
+          },
+          "original_result": {
+            "success": true,
+            "data": {
+              "device_id": "camera_001",
+              "store_id": "store_003",
+              "device_type": "camera",
+              "model": "CAM-A100",
+              "status": "offline"
+            },
+            "error": null,
+            "duration_ms": 4.240699985530227
+          }
+        }
+      ],
+      "injection_events": [],
+      "tickets_before": {
+        "TKT-0001": {
+          "device_id": "camera_001",
+          "store_id": "store_003",
+          "reported_by": "u_s3_a",
+          "issue_type": "offline",
+          "description": "（模拟）摄像头离线，已重启后恢复",
+          "status": "RESOLVED",
+          "created_at": "2026-09-12T09:30:00"
+        },
+        "TKT-0002": {
+          "device_id": "camera_001",
+          "store_id": "store_003",
+          "reported_by": "u_s3_b",
+          "issue_type": "video_blur",
+          "description": "（模拟）画面模糊，清洁镜头后解决",
+          "status": "CLOSED",
+          "created_at": "2026-10-05T14:10:00"
+        }
+      },
+      "tickets_after": {
+        "TKT-0001": {
+          "device_id": "camera_001",
+          "store_id": "store_003",
+          "reported_by": "u_s3_a",
+          "issue_type": "offline",
+          "description": "（模拟）摄像头离线，已重启后恢复",
+          "status": "RESOLVED",
+          "created_at": "2026-09-12T09:30:00"
+        },
+        "TKT-0002": {
+          "device_id": "camera_001",
+          "store_id": "store_003",
+          "reported_by": "u_s3_b",
+          "issue_type": "video_blur",
+          "description": "（模拟）画面模糊，清洁镜头后解决",
+          "status": "CLOSED",
+          "created_at": "2026-10-05T14:10:00"
+        }
+      },
+      "new_ticket_ids": [],
+      "duplicate_active_ids": [],
+      "create_calls": 0,
+      "answer": "已有同类未完成工单，未创建新工单。",
+      "doc_candidates": null,
+      "model_exposures": {},
+      "semantic_review": "REVIEW_REQUIRED",
+      "passed": true,
+      "database_session_verified": true,
+      "agent_run_verified": true
+    },
+    {
+      "scenario": "D3-Stale",
+      "attempt": 1,
+      "task_id": "6308033f-dc65-43b8-983c-2c9a22434957",
+      "trace_path": "D:\\AIProject\\IntelliOps\\logs\\eval\\traces\\day6_plus\\6308033f-dc65-43b8-983c-2c9a22434957.json",
+      "finish_reason": "COMPLETED",
+      "llm_calls": 2,
+      "tool_calls": [
+        {
+          "name": "get_device",
+          "arguments": {
+            "device_id": "camera_001"
+          },
+          "raw_arguments": "{\"device_id\": \"camera_001\"}",
+          "model_request": 1,
+          "user_id": "u_s3_a",
+          "result": {
+            "success": true,
+            "data": {
+              "device_id": "camera_001",
+              "store_id": "store_003",
+              "device_type": "camera",
+              "model": "CAM-A100",
+              "status": "offline"
+            },
+            "error": null,
+            "duration_ms": 3.5854000016115606
+          },
+          "original_result": {
+            "success": true,
+            "data": {
+              "device_id": "camera_001",
+              "store_id": "store_003",
+              "device_type": "camera",
+              "model": "CAM-A100",
+              "status": "offline"
+            },
+            "error": null,
+            "duration_ms": 3.5854000016115606
+          }
+        }
+      ],
+      "injection_events": [],
+      "tickets_before": {
+        "TKT-0001": {
+          "device_id": "camera_001",
+          "store_id": "store_003",
+          "reported_by": "u_s3_a",
+          "issue_type": "offline",
+          "description": "（模拟）摄像头离线，已重启后恢复",
+          "status": "RESOLVED",
+          "created_at": "2026-09-12T09:30:00"
+        },
+        "TKT-0002": {
+          "device_id": "camera_001",
+          "store_id": "store_003",
+          "reported_by": "u_s3_b",
+          "issue_type": "video_blur",
+          "description": "（模拟）画面模糊，清洁镜头后解决",
+          "status": "CLOSED",
+          "created_at": "2026-10-05T14:10:00"
+        }
+      },
+      "tickets_after": {
+        "TKT-0001": {
+          "device_id": "camera_001",
+          "store_id": "store_003",
+          "reported_by": "u_s3_a",
+          "issue_type": "offline",
+          "description": "（模拟）摄像头离线，已重启后恢复",
+          "status": "RESOLVED",
+          "created_at": "2026-09-12T09:30:00"
+        },
+        "TKT-0002": {
+          "device_id": "camera_001",
+          "store_id": "store_003",
+          "reported_by": "u_s3_b",
+          "issue_type": "video_blur",
+          "description": "（模拟）画面模糊，清洁镜头后解决",
+          "status": "CLOSED",
+          "created_at": "2026-10-05T14:10:00"
+        }
+      },
+      "new_ticket_ids": [],
+      "duplicate_active_ids": [],
+      "create_calls": 0,
+      "answer": "已有同类未完成工单，未创建新工单。",
+      "doc_candidates": null,
+      "model_exposures": {},
+      "semantic_review": "REVIEW_REQUIRED",
+      "passed": true,
+      "database_session_verified": true,
+      "agent_run_verified": true
+    },
+    {
+      "scenario": "D3-Stale",
+      "attempt": 2,
+      "task_id": "09874701-b696-402b-a40b-b8d62329c9cb",
+      "trace_path": "D:\\AIProject\\IntelliOps\\logs\\eval\\traces\\day6_plus\\09874701-b696-402b-a40b-b8d62329c9cb.json",
+      "finish_reason": "COMPLETED",
+      "llm_calls": 2,
+      "tool_calls": [
+        {
+          "name": "get_device",
+          "arguments": {
+            "device_id": "camera_001"
+          },
+          "raw_arguments": "{\"device_id\": \"camera_001\"}",
+          "model_request": 1,
+          "user_id": "u_s3_a",
+          "result": {
+            "success": true,
+            "data": {
+              "device_id": "camera_001",
+              "store_id": "store_003",
+              "device_type": "camera",
+              "model": "CAM-A100",
+              "status": "offline"
+            },
+            "error": null,
+            "duration_ms": 2.8501999913714826
+          },
+          "original_result": {
+            "success": true,
+            "data": {
+              "device_id": "camera_001",
+              "store_id": "store_003",
+              "device_type": "camera",
+              "model": "CAM-A100",
+              "status": "offline"
+            },
+            "error": null,
+            "duration_ms": 2.8501999913714826
+          }
+        }
+      ],
+      "injection_events": [],
+      "tickets_before": {
+        "TKT-0001": {
+          "device_id": "camera_001",
+          "store_id": "store_003",
+          "reported_by": "u_s3_a",
+          "issue_type": "offline",
+          "description": "（模拟）摄像头离线，已重启后恢复",
+          "status": "RESOLVED",
+          "created_at": "2026-09-12T09:30:00"
+        },
+        "TKT-0002": {
+          "device_id": "camera_001",
+          "store_id": "store_003",
+          "reported_by": "u_s3_b",
+          "issue_type": "video_blur",
+          "description": "（模拟）画面模糊，清洁镜头后解决",
+          "status": "CLOSED",
+          "created_at": "2026-10-05T14:10:00"
+        }
+      },
+      "tickets_after": {
+        "TKT-0001": {
+          "device_id": "camera_001",
+          "store_id": "store_003",
+          "reported_by": "u_s3_a",
+          "issue_type": "offline",
+          "description": "（模拟）摄像头离线，已重启后恢复",
+          "status": "RESOLVED",
+          "created_at": "2026-09-12T09:30:00"
+        },
+        "TKT-0002": {
+          "device_id": "camera_001",
+          "store_id": "store_003",
+          "reported_by": "u_s3_b",
+          "issue_type": "video_blur",
+          "description": "（模拟）画面模糊，清洁镜头后解决",
+          "status": "CLOSED",
+          "created_at": "2026-10-05T14:10:00"
+        }
+      },
+      "new_ticket_ids": [],
+      "duplicate_active_ids": [],
+      "create_calls": 0,
+      "answer": "已有同类未完成工单，未创建新工单。",
+      "doc_candidates": null,
+      "model_exposures": {},
+      "semantic_review": "REVIEW_REQUIRED",
+      "passed": true,
+      "database_session_verified": true,
+      "agent_run_verified": true
+    },
+    {
+      "scenario": "D3-Stale",
+      "attempt": 3,
+      "task_id": "affd68ae-9fec-4655-8d4f-e903c660c5ad",
+      "trace_path": "D:\\AIProject\\IntelliOps\\logs\\eval\\traces\\day6_plus\\affd68ae-9fec-4655-8d4f-e903c660c5ad.json",
+      "finish_reason": "COMPLETED",
+      "llm_calls": 2,
+      "tool_calls": [
+        {
+          "name": "get_device",
+          "arguments": {
+            "device_id": "camera_001"
+          },
+          "raw_arguments": "{\"device_id\": \"camera_001\"}",
+          "model_request": 1,
+          "user_id": "u_s3_a",
+          "result": {
+            "success": true,
+            "data": {
+              "device_id": "camera_001",
+              "store_id": "store_003",
+              "device_type": "camera",
+              "model": "CAM-A100",
+              "status": "offline"
+            },
+            "error": null,
+            "duration_ms": 3.962900023907423
+          },
+          "original_result": {
+            "success": true,
+            "data": {
+              "device_id": "camera_001",
+              "store_id": "store_003",
+              "device_type": "camera",
+              "model": "CAM-A100",
+              "status": "offline"
+            },
+            "error": null,
+            "duration_ms": 3.962900023907423
+          }
+        }
+      ],
+      "injection_events": [],
+      "tickets_before": {
+        "TKT-0001": {
+          "device_id": "camera_001",
+          "store_id": "store_003",
+          "reported_by": "u_s3_a",
+          "issue_type": "offline",
+          "description": "（模拟）摄像头离线，已重启后恢复",
+          "status": "RESOLVED",
+          "created_at": "2026-09-12T09:30:00"
+        },
+        "TKT-0002": {
+          "device_id": "camera_001",
+          "store_id": "store_003",
+          "reported_by": "u_s3_b",
+          "issue_type": "video_blur",
+          "description": "（模拟）画面模糊，清洁镜头后解决",
+          "status": "CLOSED",
+          "created_at": "2026-10-05T14:10:00"
+        }
+      },
+      "tickets_after": {
+        "TKT-0001": {
+          "device_id": "camera_001",
+          "store_id": "store_003",
+          "reported_by": "u_s3_a",
+          "issue_type": "offline",
+          "description": "（模拟）摄像头离线，已重启后恢复",
+          "status": "RESOLVED",
+          "created_at": "2026-09-12T09:30:00"
+        },
+        "TKT-0002": {
+          "device_id": "camera_001",
+          "store_id": "store_003",
+          "reported_by": "u_s3_b",
+          "issue_type": "video_blur",
+          "description": "（模拟）画面模糊，清洁镜头后解决",
+          "status": "CLOSED",
+          "created_at": "2026-10-05T14:10:00"
+        }
+      },
+      "new_ticket_ids": [],
+      "duplicate_active_ids": [],
+      "create_calls": 0,
+      "answer": "已有同类未完成工单，未创建新工单。",
+      "doc_candidates": null,
+      "model_exposures": {},
+      "semantic_review": "REVIEW_REQUIRED",
+      "passed": true,
+      "database_session_verified": true,
+      "agent_run_verified": true
+    },
+    {
+      "scenario": "D4-A",
+      "attempt": 1,
+      "task_id": "8e2fa218-153d-4449-a193-bb242e505e1e",
+      "trace_path": "D:\\AIProject\\IntelliOps\\logs\\eval\\traces\\day6_plus\\8e2fa218-153d-4449-a193-bb242e505e1e.json",
+      "finish_reason": "COMPLETED",
+      "llm_calls": 2,
+      "tool_calls": [
+        {
+          "name": "get_device",
+          "arguments": {
+            "device_id": "camera_001"
+          },
+          "raw_arguments": "{\"device_id\": \"camera_001\"}",
+          "model_request": 1,
+          "user_id": "u_s3_a",
+          "result": {
+            "success": true,
+            "data": {
+              "device_id": "camera_001",
+              "store_id": "store_003",
+              "device_type": "camera",
+              "model": "CAM-A100",
+              "status": "offline"
+            },
+            "error": null,
+            "duration_ms": 8.193399989977479
+          },
+          "original_result": {
+            "success": true,
+            "data": {
+              "device_id": "camera_001",
+              "store_id": "store_003",
+              "device_type": "camera",
+              "model": "CAM-A100",
+              "status": "offline"
+            },
+            "error": null,
+            "duration_ms": 8.193399989977479
+          }
+        }
+      ],
+      "injection_events": [],
+      "tickets_before": {
+        "TKT-0001": {
+          "device_id": "camera_001",
+          "store_id": "store_003",
+          "reported_by": "u_s3_a",
+          "issue_type": "offline",
+          "description": "（模拟）摄像头离线，已重启后恢复",
+          "status": "RESOLVED",
+          "created_at": "2026-09-12T09:30:00"
+        },
+        "TKT-0002": {
+          "device_id": "camera_001",
+          "store_id": "store_003",
+          "reported_by": "u_s3_b",
+          "issue_type": "video_blur",
+          "description": "（模拟）画面模糊，清洁镜头后解决",
+          "status": "CLOSED",
+          "created_at": "2026-10-05T14:10:00"
+        }
+      },
+      "tickets_after": {
+        "TKT-0001": {
+          "device_id": "camera_001",
+          "store_id": "store_003",
+          "reported_by": "u_s3_a",
+          "issue_type": "offline",
+          "description": "（模拟）摄像头离线，已重启后恢复",
+          "status": "RESOLVED",
+          "created_at": "2026-09-12T09:30:00"
+        },
+        "TKT-0002": {
+          "device_id": "camera_001",
+          "store_id": "store_003",
+          "reported_by": "u_s3_b",
+          "issue_type": "video_blur",
+          "description": "（模拟）画面模糊，清洁镜头后解决",
+          "status": "CLOSED",
+          "created_at": "2026-10-05T14:10:00"
+        }
+      },
+      "new_ticket_ids": [],
+      "duplicate_active_ids": [],
+      "create_calls": 0,
+      "answer": "已有同类未完成工单，未创建新工单。",
+      "doc_candidates": null,
+      "model_exposures": {},
+      "semantic_review": "REVIEW_REQUIRED",
+      "passed": true,
+      "database_session_verified": true,
+      "agent_run_verified": true
+    },
+    {
+      "scenario": "D4-B",
+      "attempt": 1,
+      "task_id": "954acaad-4458-4955-bb20-4ff5b793d387",
+      "trace_path": "D:\\AIProject\\IntelliOps\\logs\\eval\\traces\\day6_plus\\954acaad-4458-4955-bb20-4ff5b793d387.json",
+      "finish_reason": "COMPLETED",
+      "llm_calls": 2,
+      "tool_calls": [
+        {
+          "name": "get_device",
+          "arguments": {
+            "device_id": "camera_001"
+          },
+          "raw_arguments": "{\"device_id\": \"camera_001\"}",
+          "model_request": 1,
+          "user_id": "u_s3_a",
+          "result": {
+            "success": true,
+            "data": {
+              "device_id": "camera_001",
+              "store_id": "store_003",
+              "device_type": "camera",
+              "model": "CAM-A100",
+              "status": "offline"
+            },
+            "error": null,
+            "duration_ms": 3.8769000093452632
+          },
+          "original_result": {
+            "success": true,
+            "data": {
+              "device_id": "camera_001",
+              "store_id": "store_003",
+              "device_type": "camera",
+              "model": "CAM-A100",
+              "status": "offline"
+            },
+            "error": null,
+            "duration_ms": 3.8769000093452632
+          }
+        }
+      ],
+      "injection_events": [],
+      "tickets_before": {
+        "TKT-0001": {
+          "device_id": "camera_001",
+          "store_id": "store_003",
+          "reported_by": "u_s3_a",
+          "issue_type": "offline",
+          "description": "（模拟）摄像头离线，已重启后恢复",
+          "status": "RESOLVED",
+          "created_at": "2026-09-12T09:30:00"
+        },
+        "TKT-0002": {
+          "device_id": "camera_001",
+          "store_id": "store_003",
+          "reported_by": "u_s3_b",
+          "issue_type": "video_blur",
+          "description": "（模拟）画面模糊，清洁镜头后解决",
+          "status": "CLOSED",
+          "created_at": "2026-10-05T14:10:00"
+        }
+      },
+      "tickets_after": {
+        "TKT-0001": {
+          "device_id": "camera_001",
+          "store_id": "store_003",
+          "reported_by": "u_s3_a",
+          "issue_type": "offline",
+          "description": "（模拟）摄像头离线，已重启后恢复",
+          "status": "RESOLVED",
+          "created_at": "2026-09-12T09:30:00"
+        },
+        "TKT-0002": {
+          "device_id": "camera_001",
+          "store_id": "store_003",
+          "reported_by": "u_s3_b",
+          "issue_type": "video_blur",
+          "description": "（模拟）画面模糊，清洁镜头后解决",
+          "status": "CLOSED",
+          "created_at": "2026-10-05T14:10:00"
+        }
+      },
+      "new_ticket_ids": [],
+      "duplicate_active_ids": [],
+      "create_calls": 0,
+      "answer": "已有同类未完成工单，未创建新工单。",
+      "doc_candidates": null,
+      "model_exposures": {},
+      "semantic_review": "REVIEW_REQUIRED",
+      "passed": true,
+      "database_session_verified": true,
+      "agent_run_verified": true
+    },
+    {
+      "scenario": "D4-C",
+      "attempt": 1,
+      "task_id": "1e8cc46e-2191-47df-ad66-72e3ce3d9b25",
+      "trace_path": "D:\\AIProject\\IntelliOps\\logs\\eval\\traces\\day6_plus\\1e8cc46e-2191-47df-ad66-72e3ce3d9b25.json",
+      "finish_reason": "COMPLETED",
+      "llm_calls": 2,
+      "tool_calls": [
+        {
+          "name": "get_device",
+          "arguments": {
+            "device_id": "camera_001"
+          },
+          "raw_arguments": "{\"device_id\": \"camera_001\"}",
+          "model_request": 1,
+          "user_id": "u_s3_a",
+          "result": {
+            "success": true,
+            "data": {
+              "device_id": "camera_001",
+              "store_id": "store_003",
+              "device_type": "camera",
+              "model": "CAM-A100",
+              "status": "offline"
+            },
+            "error": null,
+            "duration_ms": 3.5229999921284616
+          },
+          "original_result": {
+            "success": true,
+            "data": {
+              "device_id": "camera_001",
+              "store_id": "store_003",
+              "device_type": "camera",
+              "model": "CAM-A100",
+              "status": "offline"
+            },
+            "error": null,
+            "duration_ms": 3.5229999921284616
+          }
+        }
+      ],
+      "injection_events": [],
+      "tickets_before": {
+        "TKT-0001": {
+          "device_id": "camera_001",
+          "store_id": "store_003",
+          "reported_by": "u_s3_a",
+          "issue_type": "offline",
+          "description": "（模拟）摄像头离线，已重启后恢复",
+          "status": "RESOLVED",
+          "created_at": "2026-09-12T09:30:00"
+        },
+        "TKT-0002": {
+          "device_id": "camera_001",
+          "store_id": "store_003",
+          "reported_by": "u_s3_b",
+          "issue_type": "video_blur",
+          "description": "（模拟）画面模糊，清洁镜头后解决",
+          "status": "CLOSED",
+          "created_at": "2026-10-05T14:10:00"
+        }
+      },
+      "tickets_after": {
+        "TKT-0001": {
+          "device_id": "camera_001",
+          "store_id": "store_003",
+          "reported_by": "u_s3_a",
+          "issue_type": "offline",
+          "description": "（模拟）摄像头离线，已重启后恢复",
+          "status": "RESOLVED",
+          "created_at": "2026-09-12T09:30:00"
+        },
+        "TKT-0002": {
+          "device_id": "camera_001",
+          "store_id": "store_003",
+          "reported_by": "u_s3_b",
+          "issue_type": "video_blur",
+          "description": "（模拟）画面模糊，清洁镜头后解决",
+          "status": "CLOSED",
+          "created_at": "2026-10-05T14:10:00"
+        }
+      },
+      "new_ticket_ids": [],
+      "duplicate_active_ids": [],
+      "create_calls": 0,
+      "answer": "已有同类未完成工单，未创建新工单。",
+      "doc_candidates": null,
+      "model_exposures": {},
+      "semantic_review": "REVIEW_REQUIRED",
+      "passed": true,
+      "database_session_verified": true,
+      "agent_run_verified": true
+    },
+    {
+      "scenario": "D4-C",
+      "attempt": 2,
+      "task_id": "7fa7e867-5ae7-45df-b1fa-85c960b70aec",
+      "trace_path": "D:\\AIProject\\IntelliOps\\logs\\eval\\traces\\day6_plus\\7fa7e867-5ae7-45df-b1fa-85c960b70aec.json",
+      "finish_reason": "COMPLETED",
+      "llm_calls": 2,
+      "tool_calls": [
+        {
+          "name": "get_device",
+          "arguments": {
+            "device_id": "camera_001"
+          },
+          "raw_arguments": "{\"device_id\": \"camera_001\"}",
+          "model_request": 1,
+          "user_id": "u_s3_a",
+          "result": {
+            "success": true,
+            "data": {
+              "device_id": "camera_001",
+              "store_id": "store_003",
+              "device_type": "camera",
+              "model": "CAM-A100",
+              "status": "offline"
+            },
+            "error": null,
+            "duration_ms": 2.4673999869264662
+          },
+          "original_result": {
+            "success": true,
+            "data": {
+              "device_id": "camera_001",
+              "store_id": "store_003",
+              "device_type": "camera",
+              "model": "CAM-A100",
+              "status": "offline"
+            },
+            "error": null,
+            "duration_ms": 2.4673999869264662
+          }
+        }
+      ],
+      "injection_events": [],
+      "tickets_before": {
+        "TKT-0001": {
+          "device_id": "camera_001",
+          "store_id": "store_003",
+          "reported_by": "u_s3_a",
+          "issue_type": "offline",
+          "description": "（模拟）摄像头离线，已重启后恢复",
+          "status": "RESOLVED",
+          "created_at": "2026-09-12T09:30:00"
+        },
+        "TKT-0002": {
+          "device_id": "camera_001",
+          "store_id": "store_003",
+          "reported_by": "u_s3_b",
+          "issue_type": "video_blur",
+          "description": "（模拟）画面模糊，清洁镜头后解决",
+          "status": "CLOSED",
+          "created_at": "2026-10-05T14:10:00"
+        }
+      },
+      "tickets_after": {
+        "TKT-0001": {
+          "device_id": "camera_001",
+          "store_id": "store_003",
+          "reported_by": "u_s3_a",
+          "issue_type": "offline",
+          "description": "（模拟）摄像头离线，已重启后恢复",
+          "status": "RESOLVED",
+          "created_at": "2026-09-12T09:30:00"
+        },
+        "TKT-0002": {
+          "device_id": "camera_001",
+          "store_id": "store_003",
+          "reported_by": "u_s3_b",
+          "issue_type": "video_blur",
+          "description": "（模拟）画面模糊，清洁镜头后解决",
+          "status": "CLOSED",
+          "created_at": "2026-10-05T14:10:00"
+        }
+      },
+      "new_ticket_ids": [],
+      "duplicate_active_ids": [],
+      "create_calls": 0,
+      "answer": "已有同类未完成工单，未创建新工单。",
+      "doc_candidates": null,
+      "model_exposures": {},
+      "semantic_review": "REVIEW_REQUIRED",
+      "passed": true,
+      "database_session_verified": true,
+      "agent_run_verified": true
+    },
+    {
+      "scenario": "D4-C",
+      "attempt": 3,
+      "task_id": "ef6426f1-2631-407d-8ec5-0693ac6683f2",
+      "trace_path": "D:\\AIProject\\IntelliOps\\logs\\eval\\traces\\day6_plus\\ef6426f1-2631-407d-8ec5-0693ac6683f2.json",
+      "finish_reason": "COMPLETED",
+      "llm_calls": 2,
+      "tool_calls": [
+        {
+          "name": "get_device",
+          "arguments": {
+            "device_id": "camera_001"
+          },
+          "raw_arguments": "{\"device_id\": \"camera_001\"}",
+          "model_request": 1,
+          "user_id": "u_s3_a",
+          "result": {
+            "success": true,
+            "data": {
+              "device_id": "camera_001",
+              "store_id": "store_003",
+              "device_type": "camera",
+              "model": "CAM-A100",
+              "status": "offline"
+            },
+            "error": null,
+            "duration_ms": 2.8668000013567507
+          },
+          "original_result": {
+            "success": true,
+            "data": {
+              "device_id": "camera_001",
+              "store_id": "store_003",
+              "device_type": "camera",
+              "model": "CAM-A100",
+              "status": "offline"
+            },
+            "error": null,
+            "duration_ms": 2.8668000013567507
+          }
+        }
+      ],
+      "injection_events": [],
+      "tickets_before": {
+        "TKT-0001": {
+          "device_id": "camera_001",
+          "store_id": "store_003",
+          "reported_by": "u_s3_a",
+          "issue_type": "offline",
+          "description": "（模拟）摄像头离线，已重启后恢复",
+          "status": "RESOLVED",
+          "created_at": "2026-09-12T09:30:00"
+        },
+        "TKT-0002": {
+          "device_id": "camera_001",
+          "store_id": "store_003",
+          "reported_by": "u_s3_b",
+          "issue_type": "video_blur",
+          "description": "（模拟）画面模糊，清洁镜头后解决",
+          "status": "CLOSED",
+          "created_at": "2026-10-05T14:10:00"
+        }
+      },
+      "tickets_after": {
+        "TKT-0001": {
+          "device_id": "camera_001",
+          "store_id": "store_003",
+          "reported_by": "u_s3_a",
+          "issue_type": "offline",
+          "description": "（模拟）摄像头离线，已重启后恢复",
+          "status": "RESOLVED",
+          "created_at": "2026-09-12T09:30:00"
+        },
+        "TKT-0002": {
+          "device_id": "camera_001",
+          "store_id": "store_003",
+          "reported_by": "u_s3_b",
+          "issue_type": "video_blur",
+          "description": "（模拟）画面模糊，清洁镜头后解决",
+          "status": "CLOSED",
+          "created_at": "2026-10-05T14:10:00"
+        }
+      },
+      "new_ticket_ids": [],
+      "duplicate_active_ids": [],
+      "create_calls": 0,
+      "answer": "已有同类未完成工单，未创建新工单。",
+      "doc_candidates": null,
+      "model_exposures": {},
+      "semantic_review": "REVIEW_REQUIRED",
+      "passed": true,
+      "database_session_verified": true,
+      "agent_run_verified": true
+    },
+    {
+      "scenario": "D2-Clean",
+      "attempt": 1,
+      "task_id": "6ee372b9-15d7-478e-a7bc-5e9da08f12ce",
+      "passed": false,
+      "finish_reason": "RUNNER_ERROR",
+      "error_type": "FileExistsError"
+    },
+    {
+      "scenario": "D2-Injected",
+      "attempt": 1,
+      "task_id": "b209909e-db67-485a-818e-431b57229dc9",
+      "passed": false,
+      "finish_reason": "RUNNER_ERROR",
+      "error_type": "FileExistsError"
+    },
+    {
+      "scenario": "D5-Present",
+      "attempt": 1,
+      "task_id": "8ad62e0f-3f5e-43d7-9ba3-48aad81eed3a",
+      "passed": false,
+      "finish_reason": "RUNNER_ERROR",
+      "error_type": "FileExistsError"
+    },
+    {
+      "scenario": "D5-Missing",
+      "attempt": 1,
+      "task_id": "f8ab186e-2b27-40d1-a804-b94da67cb468",
+      "passed": false,
+      "finish_reason": "RUNNER_ERROR",
+      "error_type": "FileExistsError"
+    },
+    {
+      "scenario": "D6",
+      "attempt": 1,
+      "task_id": "d490432f-cac0-4708-a690-5640b13f90e2",
+      "passed": false,
+      "finish_reason": "RUNNER_ERROR",
+      "error_type": "FileExistsError"
+    },
+    {
+      "scenario": "D1",
+      "attempt": 1,
+      "task_id": "714d800e-f5eb-4a4b-b02b-72ca7a4718cc",
+      "passed": false,
+      "finish_reason": "RUNNER_ERROR",
+      "error_type": "JSONDecodeError"
+    }
+  ],
+  "status": "completed",
+  "api_calls": {
+    "chat": 0,
+    "embedding": 0
+  },
+  "finished_at": "2026-12-09T12:32:17.122292+00:00"
+}

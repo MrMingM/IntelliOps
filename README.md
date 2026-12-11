@@ -1,8 +1,8 @@
 # IntelliOps
 
 面向企业连锁门店设备巡检与异常处置的可靠性增强 Agent 系统。
-当前进度：**Week 1 Day 3** —— 项目骨架、SQLAlchemy 2.x 数据库、模拟数据与数据库测试。
-（规划文档见 `docs/PROJECT_SPEC.md`、`docs/CODE_AUDIT.md`，由旧仓库只读复制而来。）
+
+**当前进度 · Week 1 已完成。** 原生 Agent、四个业务工具和诊断评测已就绪。智谱真实评测覆盖 8 个场景、14 次隔离运行，初版通过 12/14，修正两处文本误判后用同批数据重算为 14/14。第一周报告记录了暴露的工程问题和第二周受控 Agent 的改进目标。 [第一周诊断评测报告](docs/WEEK1_BASELINE_EVAL.md)
 
 > 仓库内所有门店/用户/设备/工单/维修文档均为**模拟数据**，不连接任何真实企业系统。
 
@@ -18,16 +18,29 @@ python scripts/seed_db.py         # 建表 + 导入模拟数据（可重复执�
 python -m pytest -v               # 运行数据库测试（使用临时 SQLite，不碰开发库）
 ```
 
+## 文档索引
+
+| 文档 | 内容 |
+|---|---|
+| [第一周 Baseline 诊断评测](docs/WEEK1_BASELINE_EVAL.md) | 14 次真实运行、两套评分、原始轨迹索引和改进依据 |
+| [项目规格](docs/PROJECT_SPEC.md) | 业务范围、验收标准和阶段规划 |
+| [代码审计](docs/CODE_AUDIT.md) | 旧项目模块复用和迁移分析 |
+| [数据库设计](docs/DB_ER.md) | 数据表关系与 SQLite/MySQL 差异 |
+| [业务工具](docs/TOOLS.md) | 四个工具的参数与返回结构 |
+
 ## 目录
 
 ```
 app/core/          config.py（配置）、database.py（Engine/Session）、security.py（UserContext 与门店隔离）
 app/models/        6 张表的 ORM 模型
 app/repositories/  只负责读写数据库，不做权限判断
-app/services/      业务只读查询，在此强制门店隔离
+app/services/      设备与工单业务操作，在此强制门店隔离
+app/agent/         原生 Agent 循环、工具注册、模型适配和轨迹保存
+app/tools/         设备、工单与维修规范工具
 data/docs/         模拟设备维修 SOP
-scripts/           seed_db.py（幂等初始化）、seed_data.py（模拟数据定义）
-tests/             test_database.py
+eval/              诊断任务定义、故障注入和判分
+scripts/           模拟数据初始化、Agent 演示和诊断评测入口
+tests/             数据库、业务工具、Agent 循环和评测判分测试
 docs/DB_ER.md      ER 图与 SQLite/MySQL 差异
 ```
 

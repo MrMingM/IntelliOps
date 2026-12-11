@@ -11,7 +11,7 @@ from app.agent.registry import DispatchResult, ToolRegistry
 from app.agent.trace import AgentTrace, FinishReason, TraceStore
 from app.core.security import UserContext
 from app.models.base import utcnow
-
+from app.agent.llm_client import LLMCallError, LLMClient
 
 @dataclass(frozen=True)
 class AgentRunResult:
@@ -67,17 +67,32 @@ class BaselineAgent:
         trace = self._new_trace(user_query, user_context, task_id)
         tools = self.registry.get_schemas()
 
-        # TODO (Step 1): 写 while。每轮先检查 trace.llm_call_count，达到上限则用
-        # MAX_LLM_CALLS_EXCEEDED 收尾。否则调用 self.llm_client.complete(messages, tools)。
-        # TODO (Step 2): 成功时记录 trace.record_llm_call(response)。捕获 LLMCallError 时
-        # 记录 trace.record_llm_call(exc)，给用户安全提示并用 LLM_ERROR 收尾。
-        # TODO (Step 3): 追加 response.assistant_message。没有工具调用时，用
-        # response.content 或空字符串作为最终回答，以 COMPLETED 收尾。
-        # TODO (Step 4): 按顺序遍历 response.tool_calls。预算内调用 registry.dispatch，
-        # 传入 call.name、call.arguments 和可信 user_context。每次 dispatch 消耗一个名额。
-        # TODO (Step 5): 方案一。超预算时构造 TOOL_BUDGET_EXCEEDED 的 DispatchResult，
-        # 记录为 dispatched=False。每个调用（含失败和跳过）都记录轨迹并用
-        # _tool_message(call.id, result) 追加回复，确保每个编号各有一条回复。
-        # TODO (Step 6): 本批只要有超预算调用，全部回传后用 MAX_TOOL_CALLS_EXCEEDED
-        # 收尾。刚好用完名额时可继续问模型拿回答。所有退出路径统一走 _finish。
-        raise NotImplementedError("请在此实现原生 Agent Loop")
+        while True:
+            if trace.llm_call_count >= self.max_llm_calls:
+                return self._finish(trace, messages, "已达到模型调用上限", FinishReason.MAX_LLM_CALLS_EXCEEDED, started)
+            try:
+                response = self.llm_client.complete(messages, tools)
+            except LLMCallError as exc:
+                trace.record_llm_call(exc)
+                return self._finish(trace, messages, "模型调用失败，请稍后重试", FinishReason.LLM_ERROR, started)
+            trace.record_llm_call(response)
+
+            messages.append(response.assistant_message)
+            if not response.tool_calls:
+                return self._finish(trace, messages, response.content or "", FinishReason.COMPLETED, started)
+            budget_exceeded = False
+            for call in response.tool_calls:
+                if trace.tool_call_count >= self.max_tool_calls:
+                    result = DispatchResult.failure(
+                        "TOOL_BUDGET_EXCEEDED", "已达到工具调用上限，跳过本次调用",
+                    )
+                    dispatched = False
+                    budget_exceeded = True
+                else:
+                    result = self.registry.dispatch(call.name, call.arguments, user_context)
+                    dispatched = True
+                trace.record_tool_call(call, result, dispatched = dispatched)
+                messages.append(self._tool_message(call.id, result))
+            if budget_exceeded:
+                return self._finish(trace, messages, "已达到工具调用上限", FinishReason.MAX_TOOL_CALLS_EXCEEDED, started)
+
