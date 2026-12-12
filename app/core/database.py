@@ -82,6 +82,23 @@ def is_active_ticket_unique_violation(exc: IntegrityError) -> bool:
     )
 
 
+def is_idempotency_pk_violation(exc: IntegrityError) -> bool:
+    """只识别幂等记录主键；不把业务唯一键、外键等错误混为一谈。"""
+    original = exc.orig
+    if isinstance(original, sqlite3.IntegrityError):
+        return (
+            getattr(original, "sqlite_errorcode", None) in (
+                sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY, sqlite3.SQLITE_CONSTRAINT_UNIQUE,
+            )
+            and str(original).strip() == "UNIQUE constraint failed: idempotency_records.operation_id"
+        )
+    sqlstate = getattr(original, "sqlstate", None) or getattr(original, "pgcode", None)
+    return (
+        sqlstate == "23505"
+        and getattr(getattr(original, "diag", None), "constraint_name", None) == "pk_idempotency_records"
+    )
+
+
 def ensure_active_ticket_unique_index(engine: Engine) -> None:
     """SQLite 存量库检查与迁移。持写锁检查并建索引，不自动改动任何业务数据。"""
     if engine.dialect.name != "sqlite":

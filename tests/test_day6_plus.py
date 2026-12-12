@@ -251,9 +251,9 @@ def test_harness_d1_history_replayed_across_turns(tmp_path):
 def test_core_files_unchanged_since_freeze():
     freeze = json.loads((ROOT / "logs/eval/day6_plus_freeze.json").read_text(encoding="utf-8"))
     assert hashlib.sha256(SYSTEM_PROMPT.encode("utf-8")).hexdigest() == freeze["system_prompt_sha256"]
-    # B0 冻结记录不改；B1 Day 1 仅允许以下五个业务文件变化。
+    # B0 冻结记录不改；仅允许 B1 Day 1 / Day 2 已授权的原有文件变化。
     allowed = {"app/core/database.py", "app/models/ticket.py", "app/repositories/ticket_repo.py",
-               "app/services/ticket_service.py", "app/tools/business.py"}
+               "app/services/ticket_service.py", "app/tools/business.py", "app/models/__init__.py"}
     changed = [p for p, h in freeze["file_sha256"].items() if p.startswith("app/") and p not in allowed
                and hashlib.sha256((ROOT / p).read_bytes()).hexdigest() != h]
     assert changed == []

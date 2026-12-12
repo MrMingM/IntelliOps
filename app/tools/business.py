@@ -13,7 +13,9 @@ from app.core.security import PermissionDenied, UserContext
 from app.rag.embedding import EmbeddingProvider
 from app.rag.knowledge import KnowledgeService, RetrievalError
 from app.services.device_service import DeviceNotFound, DeviceService
-from app.services.ticket_service import DuplicateActiveTicketError, TicketService
+from app.services.ticket_service import (
+    DuplicateActiveTicketError, IdempotencyConflictError, TicketService, normalize_operation_id,
+)
 from app.tools.schemas import (
     CreateTicketInput,
     GetDeviceInput,
@@ -22,7 +24,7 @@ from app.tools.schemas import (
 )
 
 ErrorCode = Literal[
-    "VALIDATION_ERROR", "NOT_FOUND", "PERMISSION_DENIED", "RETRIEVAL_ERROR", "DB_ERROR", "BUSINESS_CONFLICT"
+    "VALIDATION_ERROR", "NOT_FOUND", "PERMISSION_DENIED", "RETRIEVAL_ERROR", "DB_ERROR", "BUSINESS_CONFLICT", "IDEMPOTENCY_CONFLICT"
 ]
 ToolData = dict[str, Any] | list[dict[str, Any]]
 Input = TypeVar("Input", bound=BaseModel)
@@ -78,6 +80,8 @@ class BusinessTools:
             return _failure("PERMISSION_DENIED", "无权访问该资源。")
         except RetrievalError:
             return _failure("RETRIEVAL_ERROR", "知识检索失败。")
+        except IdempotencyConflictError:
+            return _failure("IDEMPOTENCY_CONFLICT", "操作标识已用于不同的业务请求。")
         except DuplicateActiveTicketError as exc:
             ticket = exc.existing_ticket
             data = None if ticket is None else {"existing_ticket": {
@@ -145,12 +149,26 @@ class BusinessTools:
             ]
         return self._invoke(arguments, SearchTicketsInput, search)
 
-    def create_ticket(self, arguments: object, *, user_context: UserContext) -> ToolResult:
+    def create_ticket(
+        self, arguments: object, *, user_context: UserContext, operation_id: str | None = None,
+    ) -> ToolResult:
+        # operation_id 是后端元数据，不从 arguments 中提取，也不生成新 ID。
+        try:
+            operation_id = normalize_operation_id(operation_id)
+        except ValueError:
+            return _failure("VALIDATION_ERROR", "操作标识无效。")
+
         def create(session: Session, values: CreateTicketInput) -> ToolData:
-            ticket = TicketService(session, user_context).create_ticket(**values.model_dump())
+            outcome = TicketService(session, user_context).create_ticket_idempotent(
+                **values.model_dump(), operation_id=operation_id,
+            )
+            ticket = outcome.ticket
             return {
                 "ticket_id": ticket.id,
                 "status": ticket.status,
+                "operation_id": outcome.operation_id,
+                "idempotent_replay": outcome.replayed,
+                "execution_status": "ALREADY_EXECUTED" if outcome.replayed else "SUCCESS",
                 "execution_result": {
                     "success": True,
                     "device_id": ticket.device_id,
