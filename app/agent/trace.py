@@ -39,6 +39,12 @@ class ToolCallTrace(BaseModel):
     arguments: str
     dispatched: bool
     result: DispatchResult
+    execution_status: str | None = None
+    operation_id: str | None = None
+    attempts: int = 1
+    verified: bool = False
+    verification_attempts: int = 0
+    needs_verification: bool = False
 
 
 class AgentTrace(BaseModel):
@@ -55,6 +61,7 @@ class AgentTrace(BaseModel):
     final_answer: str = ""
     finish_reason: FinishReason | None = None
     db_changes: dict[str, list[str]] = Field(default_factory=dict)
+    persistence_error: str | None = None
     started_at: datetime = Field(default_factory=utcnow)
     finished_at: datetime | None = None
 
@@ -71,17 +78,26 @@ class AgentTrace(BaseModel):
         self.llm_call_count += 1
         self.total_tokens += entry.usage.get("total_tokens", 0)
 
-    def record_tool_call(self, call: ToolCall, result: DispatchResult, *, dispatched: bool = True) -> None:
+    def record_tool_call(
+        self, call: ToolCall, result: DispatchResult, *, dispatched: bool = True,
+        execution_status: str | None = None, operation_id: str | None = None,
+        attempts: int = 1, verified: bool = False, verification_attempts: int = 0,
+        needs_verification: bool = False,
+    ) -> None:
         self.tool_calls.append(ToolCallTrace(
             tool_call_id=call.id, tool_name=call.name, arguments=call.arguments,
-            dispatched=dispatched, result=result,
+            dispatched=dispatched, result=result, execution_status=execution_status,
+            operation_id=operation_id, attempts=attempts, verified=verified,
+            verification_attempts=verification_attempts, needs_verification=needs_verification,
         ))
         if dispatched:
             self.tool_call_count += 1
             if call.name == "create_ticket" and result.success and isinstance(result.data, dict):
                 ticket_id = result.data.get("ticket_id")
                 if isinstance(ticket_id, str):
-                    self.db_changes.setdefault("created_ticket_ids", []).append(ticket_id)
+                    ids = self.db_changes.setdefault("created_ticket_ids", [])
+                    if ticket_id not in ids:
+                        ids.append(ticket_id)
 
 
 _SECRET_KEYS = (

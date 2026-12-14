@@ -4,7 +4,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal, TypeVar
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -14,7 +14,7 @@ from app.rag.embedding import EmbeddingProvider
 from app.rag.knowledge import KnowledgeService, RetrievalError
 from app.services.device_service import DeviceNotFound, DeviceService
 from app.services.ticket_service import (
-    DuplicateActiveTicketError, IdempotencyConflictError, TicketService, normalize_operation_id,
+    DuplicateActiveTicketError, IdempotencyConflictError, TicketCreateOutcome, TicketService, normalize_operation_id,
 )
 from app.tools.schemas import (
     CreateTicketInput,
@@ -39,10 +39,36 @@ class ToolResult(BaseModel):
     success: bool
     data: ToolData | None = None
     error: ToolError | None = None
+    confirmed_not_committed: bool = Field(default=False, exclude=True)
 
 
 def _failure(code: ErrorCode, message: str) -> ToolResult:
     return ToolResult(success=False, error=ToolError(code=code, message=message))
+
+
+class VerificationResult(BaseModel):
+    """内部只读核验协议；NOT_FOUND 只表示没有查到成功记录。"""
+    status: Literal["FOUND", "NOT_FOUND", "UNAVAILABLE", "PERMISSION_DENIED",
+                    "IDEMPOTENCY_CONFLICT", "VALIDATION_ERROR", "DEVICE_NOT_FOUND"]
+    data: dict[str, Any] | None = None
+
+
+def _ticket_outcome_data(outcome: TicketCreateOutcome) -> dict[str, Any]:
+    ticket = outcome.ticket
+    return {
+        "ticket_id": ticket.id,
+        "status": ticket.status,
+        "operation_id": outcome.operation_id,
+        "idempotent_replay": outcome.replayed,
+        "execution_status": "ALREADY_EXECUTED" if outcome.replayed else "SUCCESS",
+        "execution_result": {
+            "success": True,
+            "device_id": ticket.device_id,
+            "store_id": ticket.store_id,
+            "reported_by": ticket.reported_by,
+            "created_at": ticket.created_at.isoformat(),
+        },
+    }
 
 
 class BusinessTools:
@@ -93,8 +119,10 @@ class BusinessTools:
                 success=False, data=data,
                 error=ToolError(code="BUSINESS_CONFLICT", message=str(exc)),
             )
-        except SQLAlchemyError:
-            return _failure("DB_ERROR", "数据库操作失败。")
+        except SQLAlchemyError as exc:
+            result = _failure("DB_ERROR", "数据库操作失败。")
+            result.confirmed_not_committed = getattr(exc, "intelliops_confirmed_not_committed", False) is True
+            return result
 
     def search_knowledge(self, arguments: object, *, user_context: UserContext) -> ToolResult:
         def search(session: Session, values: SearchKnowledgeInput) -> ToolData:
@@ -162,19 +190,33 @@ class BusinessTools:
             outcome = TicketService(session, user_context).create_ticket_idempotent(
                 **values.model_dump(), operation_id=operation_id,
             )
-            ticket = outcome.ticket
-            return {
-                "ticket_id": ticket.id,
-                "status": ticket.status,
-                "operation_id": outcome.operation_id,
-                "idempotent_replay": outcome.replayed,
-                "execution_status": "ALREADY_EXECUTED" if outcome.replayed else "SUCCESS",
-                "execution_result": {
-                    "success": True,
-                    "device_id": ticket.device_id,
-                    "store_id": ticket.store_id,
-                    "reported_by": ticket.reported_by,
-                    "created_at": ticket.created_at.isoformat(),
-                },
-            }
+            return _ticket_outcome_data(outcome)
         return self._invoke(arguments, CreateTicketInput, create)
+
+    def verify_create_ticket_operation(
+        self, arguments: object, *, user_context: UserContext, operation_id: str,
+    ) -> VerificationResult:
+        """使用新 Session 查询已提交结果，不作为 LLM 工具注册。"""
+        try:
+            values = CreateTicketInput.model_validate(arguments)
+            operation_id = normalize_operation_id(operation_id)
+            if operation_id is None:
+                raise ValueError("核验必须提供 operation_id")
+        except (ValidationError, ValueError):
+            return VerificationResult(status="VALIDATION_ERROR")
+        try:
+            with self.session_factory() as session:
+                outcome = TicketService(session, user_context).verify_create_ticket_operation(
+                    operation_id, **values.model_dump(),
+                )
+            if outcome is None:
+                return VerificationResult(status="NOT_FOUND")
+            return VerificationResult(status="FOUND", data=_ticket_outcome_data(outcome))
+        except PermissionDenied:
+            return VerificationResult(status="PERMISSION_DENIED")
+        except IdempotencyConflictError:
+            return VerificationResult(status="IDEMPOTENCY_CONFLICT")
+        except DeviceNotFound:
+            return VerificationResult(status="DEVICE_NOT_FOUND")
+        except SQLAlchemyError:
+            return VerificationResult(status="UNAVAILABLE")

@@ -5,7 +5,7 @@ from typing import Any, Literal
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.database import is_active_ticket_unique_violation, is_idempotency_pk_violation
@@ -150,6 +150,23 @@ class TicketService:
             replayed=True,
         )
 
+    def verify_create_ticket_operation(
+        self, operation_id: str, *, device_id: str, issue_type: str, description: str,
+    ) -> TicketCreateOutcome | None:
+        """只读核验：复用建单的规范化、安全检查及历史快照；从不写入。"""
+        try:
+            values = NewTicket(device_id=device_id, issue_type=issue_type, description=description)
+            values = NewTicket(**{**values.model_dump(), "issue_type": normalize_issue_type(values.issue_type)})
+            operation_id = normalize_operation_id(operation_id)
+            if operation_id is None:
+                raise ValueError("核验必须提供 operation_id")
+            self.devices.get_device(values.device_id)
+            request_hash = compute_request_hash(CREATE_TICKET_OPERATION, values.model_dump())
+            record = self.idempotency.get_by_operation_id(operation_id)
+            return None if record is None else self._replay(record, request_hash)
+        finally:
+            self.session.rollback()
+
     def create_ticket(
         self, device_id: str, issue_type: str, description: str, *,
         operation_id: str | None = None,
@@ -168,6 +185,7 @@ class TicketService:
         values = NewTicket(**{**values.model_dump(), "issue_type": normalize_issue_type(values.issue_type)})
         operation_id = normalize_operation_id(operation_id)
         request_hash = None
+        commit_started = False
         try:
             device = self.devices.get_device(values.device_id)
             if operation_id is not None:
@@ -206,6 +224,7 @@ class TicketService:
                     response_json=view.model_dump_json(),
                 ))
             outcome = TicketCreateOutcome(ticket=view, operation_id=operation_id)
+            commit_started = True
             self.session.commit()
             return outcome
 
@@ -249,6 +268,10 @@ class TicketService:
             finally:
                 self.session.rollback()
 
-        except BaseException:
+        except BaseException as exc:
             self.session.rollback()
+            # 只在未尝试 commit 且 rollback 成功时，声明本次尝试未提交。
+            # 一旦进入 commit，哪怕随后抛异常也绝不能推断未提交。
+            if isinstance(exc, SQLAlchemyError) and not commit_started:
+                exc.intelliops_confirmed_not_committed = True
             raise

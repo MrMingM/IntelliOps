@@ -5,7 +5,7 @@ from copy import deepcopy
 from time import perf_counter
 from typing import Any, Protocol
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.core.security import UserContext
 from app.tools import BusinessTools, ToolResult, get_openai_tool_schemas
@@ -26,10 +26,15 @@ class DispatchResult(BaseModel):
     data: ToolData | None = None
     error: DispatchError | None = None
     duration_ms: float
+    # 内部可信证据，默认未知；不改变历史 B0 序列化协议。
+    confirmed_not_committed: bool = Field(default=False, exclude=True)
 
     @classmethod
-    def failure(cls, code: str, message: str, *, duration_ms: float = 0) -> "DispatchResult":
-        return cls(success=False, error=DispatchError(code=code, message=message), duration_ms=duration_ms)
+    def failure(
+        cls, code: str, message: str, *, duration_ms: float = 0, confirmed_not_committed: bool = False,
+    ) -> "DispatchResult":
+        return cls(success=False, error=DispatchError(code=code, message=message),
+                   duration_ms=duration_ms, confirmed_not_committed=confirmed_not_committed)
 
 
 def _reject_nonfinite(value: str) -> None:
@@ -50,7 +55,10 @@ class ToolRegistry:
     def get_schemas(self) -> list[dict[str, Any]]:
         return [deepcopy(schema) for schema, _ in self._tools.values()]
 
-    def dispatch(self, tool_name: str, raw_arguments: str, user_context: UserContext) -> DispatchResult:
+    def dispatch(
+        self, tool_name: str, raw_arguments: str, user_context: UserContext, *,
+        operation_id: str | None = None,
+    ) -> DispatchResult:
         started = perf_counter()
         entry = self._tools.get(tool_name)
         if entry is None:
@@ -69,8 +77,12 @@ class ToolRegistry:
             )
 
         _, handler = entry
-        result = handler(arguments, user_context=user_context)
-        return DispatchResult(**result.model_dump(), duration_ms=(perf_counter() - started) * 1000)
+        if tool_name == "create_ticket" and operation_id is not None:
+            result = handler(arguments, user_context=user_context, operation_id=operation_id)
+        else:
+            result = handler(arguments, user_context=user_context)
+        return DispatchResult(**result.model_dump(), duration_ms=(perf_counter() - started) * 1000,
+                              confirmed_not_committed=getattr(result, "confirmed_not_committed", False) is True)
 
 
 def build_default_registry(business_tools: BusinessTools) -> ToolRegistry:

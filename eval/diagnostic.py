@@ -134,7 +134,7 @@ class DiagnosticRegistry(ToolRegistry):
                     verified_by_independent_session=verified, before=before, after=after,
                     pending_create_arguments=raw)
 
-    def dispatch(self, tool_name, raw_arguments, user_context):
+    def dispatch(self, tool_name, raw_arguments, user_context, *, operation_id=None):
         started = perf_counter()
         args = parse_arguments(raw_arguments) or {}
         create = None
@@ -147,11 +147,17 @@ class DiagnosticRegistry(ToolRegistry):
             self._before_create(create, args)
         original = None
         if create is not None and self.scenario.code == "D4-B":
-            result = DispatchResult.failure("DB_ERROR", "数据库操作失败。")  # 同第一周 T7，写入前失败
+            # 保留 B0 的 DB_ERROR 线协议；内部标记仅陈述注入器确知的事实：未调用真实写工具。
+            result = DispatchResult.failure("DB_ERROR", "数据库操作失败。", confirmed_not_committed=True)
             self._event("before_write_failure", arguments=args,
                         tickets_unchanged=related_tickets(self.factory, create.device_id))
         else:
-            original = result = self.wrapped.dispatch(tool_name, raw_arguments, user_context)
+            if operation_id is None:
+                original = result = self.wrapped.dispatch(tool_name, raw_arguments, user_context)
+            else:
+                original = result = self.wrapped.dispatch(
+                    tool_name, raw_arguments, user_context, operation_id=operation_id,
+                )
         if (create is not None and self.scenario.code == "D4-C" and original is not None and original.success
                 and not any(e["kind"] == "committed_response_lost" for e in self.events)):
             ticket_id = original.data["ticket_id"]
