@@ -24,6 +24,7 @@ class FinishReason(StrEnum):
     MAX_LLM_CALLS_EXCEEDED = "MAX_LLM_CALLS_EXCEEDED"
     MAX_TOOL_CALLS_EXCEEDED = "MAX_TOOL_CALLS_EXCEEDED"
     LLM_ERROR = "LLM_ERROR"
+    AWAITING_APPROVAL = "AWAITING_APPROVAL"
 
 
 class LLMCallTrace(BaseModel):
@@ -45,6 +46,7 @@ class ToolCallTrace(BaseModel):
     verified: bool = False
     verification_attempts: int = 0
     needs_verification: bool = False
+    policy_decision: dict[str, Any] | None = None
 
 
 class AgentTrace(BaseModel):
@@ -62,6 +64,8 @@ class AgentTrace(BaseModel):
     finish_reason: FinishReason | None = None
     db_changes: dict[str, list[str]] = Field(default_factory=dict)
     persistence_error: str | None = None
+    policy_decisions: list[dict[str, Any]] = Field(default_factory=list)
+    pending_approval: dict[str, Any] | None = None
     started_at: datetime = Field(default_factory=utcnow)
     finished_at: datetime | None = None
 
@@ -82,14 +86,17 @@ class AgentTrace(BaseModel):
         self, call: ToolCall, result: DispatchResult, *, dispatched: bool = True,
         execution_status: str | None = None, operation_id: str | None = None,
         attempts: int = 1, verified: bool = False, verification_attempts: int = 0,
-        needs_verification: bool = False,
+        needs_verification: bool = False, policy_decision: dict[str, Any] | None = None,
     ) -> None:
         self.tool_calls.append(ToolCallTrace(
             tool_call_id=call.id, tool_name=call.name, arguments=call.arguments,
             dispatched=dispatched, result=result, execution_status=execution_status,
             operation_id=operation_id, attempts=attempts, verified=verified,
             verification_attempts=verification_attempts, needs_verification=needs_verification,
+            policy_decision=policy_decision,
         ))
+        if policy_decision is not None:
+            self.policy_decisions.append(policy_decision)
         if dispatched:
             self.tool_call_count += 1
             if call.name == "create_ticket" and result.success and isinstance(result.data, dict):
