@@ -51,6 +51,7 @@ class WorkflowState(TypedDict):
     llm_call_count: int
     tool_proposal_count: int
     repeated_block_counts: dict[str, int]
+    denied_write_count: int
     batch_budget_exceeded: bool
     blocked_writes: list[dict[str, Any]]
     pending_approval: dict[str, Any] | None
@@ -113,15 +114,19 @@ class LangGraphAgent(BaselineAgent):
         policy_engine: PolicyEngine | None = None,
         max_llm_calls: int = 8, max_tool_calls: int = 12,
         max_repeated_blocks: int = 3,
+        max_denied_writes: int = 3,
     ) -> None:
         if tool_executor is None or policy_engine is None:
             raise ValueError("M1 必须装配 B1 可靠执行器与 B2 策略引擎")
         if type(max_repeated_blocks) is not int or max_repeated_blocks < 1:
             raise ValueError("重复拦截上限必须为正整数")
+        if type(max_denied_writes) is not int or max_denied_writes < 1:
+            raise ValueError("拒绝写操作上限必须为正整数")
         super().__init__(llm_client, registry, trace_store,
                          max_llm_calls=max_llm_calls, max_tool_calls=max_tool_calls,
                          tool_executor=tool_executor, policy_engine=policy_engine)
         self.max_repeated_blocks = max_repeated_blocks
+        self.max_denied_writes = max_denied_writes
         self.last_state: dict[str, Any] | None = None
         # A snapshot of the actual compiled graph's edges, not a graph retaining callbacks.
         self.last_graph_edges: list[tuple[str, str, bool]] = []
@@ -272,6 +277,7 @@ class LangGraphAgent(BaselineAgent):
             messages = list(state["messages"])
             blocked = list(state["blocked_writes"])
             repeated = dict(state["repeated_block_counts"])
+            denied_writes = state["denied_write_count"]
             patch = {"current_tool_call": None, "current_decision": None}
             if decision["decision"] == "BUDGET_EXCEEDED":
                 # Terminal batch: drain only synthetic skipped responses in this node.
@@ -297,9 +303,15 @@ class LangGraphAgent(BaselineAgent):
                     patch.update(pending_tool_calls=[],
                                  finish_reason=FinishReason.MAX_TOOL_CALLS_EXCEEDED.value,
                                  draft_answer="已达到重复策略拦截上限")
+                if decision["decision"] == PolicyDecisionType.DENY and call.name == "create_ticket":
+                    denied_writes += 1
+                    if denied_writes >= self.max_denied_writes:
+                        patch.update(pending_tool_calls=[],
+                                     finish_reason=FinishReason.MAX_TOOL_CALLS_EXCEEDED.value,
+                                     draft_answer="已达到拒绝写操作上限")
             return {**patch, "messages": messages, "blocked_writes": blocked,
                     "write_results": [result.model_dump(mode="json") for result in write_results],
-                    "repeated_block_counts": repeated}
+                    "repeated_block_counts": repeated, "denied_write_count": denied_writes}
 
         def request_approval(state: WorkflowState) -> dict[str, Any]:
             call = _current_call(state)
@@ -372,6 +384,7 @@ class LangGraphAgent(BaselineAgent):
             "messages": self._initial_messages(user_query), "pending_tool_calls": [],
             "current_tool_call": None, "draft_answer": "", "current_decision": None,
             "llm_call_count": 0, "tool_proposal_count": 0, "repeated_block_counts": {},
+            "denied_write_count": 0,
             "batch_budget_exceeded": False, "blocked_writes": [], "pending_approval": None,
             "finish_reason": None, "final_answer": "", "error_message": None, "trace_summary": {},
         }
@@ -385,7 +398,8 @@ def build_m1_agent(
     llm_client: LLMClient, registry: ToolRegistry, trace_store: TraceStore, *, verifier,
     max_llm_calls: int = 8, max_tool_calls: int = 12,
     max_read_attempts: int = 2, max_write_attempts: int = 2, max_verify_attempts: int = 2,
-    max_repeated_blocks: int = 3, policy_engine: PolicyEngine | None = None,
+    max_repeated_blocks: int = 3, max_denied_writes: int = 3,
+    policy_engine: PolicyEngine | None = None,
 ) -> LangGraphAgent:
     executor = ReliableToolExecutor(
         registry, verifier, max_read_attempts=max_read_attempts, max_write_attempts=max_write_attempts,
@@ -394,6 +408,6 @@ def build_m1_agent(
     return LangGraphAgent(
         llm_client, registry, trace_store, tool_executor=executor,
         policy_engine=policy_engine if policy_engine is not None else build_default_policy_engine(),
-        max_llm_calls=max_llm_calls, max_tool_calls=max_tool_calls, max_repeated_blocks=max_repeated_blocks,
+        max_llm_calls=max_llm_calls, max_tool_calls=max_tool_calls,
+        max_repeated_blocks=max_repeated_blocks, max_denied_writes=max_denied_writes,
     )
-

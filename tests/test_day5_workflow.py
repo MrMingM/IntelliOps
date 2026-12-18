@@ -403,3 +403,21 @@ def test_missing_required_components(env):
     with pytest.raises(ValueError):
         LangGraphAgent(FixedClient(), registry, store, policy_engine=build_default_policy_engine())
 
+
+def test_varied_denied_writes_trigger_circuit_breaker(env):
+    config = PolicyTaskConfig(task_mode=TaskMode.READ_ONLY)
+    result, proxy, agent = run(
+        env,
+        reply(
+            create("denied-D001", device_id="D001", issue_type="offline"),
+            create("denied-D002", device_id="D002", issue_type="network_error"),
+        ),
+        config=config, max_tool_calls=12, max_repeated_blocks=3, max_denied_writes=2,
+    )
+    assert max(agent.last_state["repeated_block_counts"].values()) < 3
+    assert agent.last_state["denied_write_count"] == 2
+    assert result.finish_reason == FinishReason.MAX_TOOL_CALLS_EXCEEDED
+    assert agent.last_state["tool_proposal_count"] == 2
+    assert counts(env[0]) == (0, 0)
+    assert not proxy.calls
+    json.dumps(agent.last_state, ensure_ascii=False)
