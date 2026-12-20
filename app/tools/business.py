@@ -12,6 +12,7 @@ from app.core.config import PROJECT_ROOT
 from app.core.security import PermissionDenied, UserContext
 from app.rag.embedding import EmbeddingProvider
 from app.rag.knowledge import KnowledgeService, RetrievalError
+from app.services.knowledge import ScopedKnowledgeService
 from app.services.device_service import DeviceNotFound, DeviceService
 from app.services.ticket_service import (
     DuplicateActiveTicketError, IdempotencyConflictError, TicketCreateOutcome, TicketService, normalize_operation_id,
@@ -124,17 +125,16 @@ class BusinessTools:
             result.confirmed_not_committed = getattr(exc, "intelliops_confirmed_not_committed", False) is True
             return result
 
-    def search_knowledge(self, arguments: object, *, user_context: UserContext) -> ToolResult:
+    def search_knowledge(self, arguments: object, *, user_context: UserContext, retrieval_scope=None) -> ToolResult:
         def search(session: Session, values: SearchKnowledgeInput) -> ToolData:
-            service = KnowledgeService(
-                session, user_context,
-                embedding_provider=self.embedding_provider,
-                project_root=self.project_root,
-            )
-            hits = service.search_knowledge(
-                values.query, device_id=values.device_id, top_k=values.top_k
-            )
-            return [
+            options = {"embedding_provider": self.embedding_provider, "project_root": self.project_root}
+            if retrieval_scope is None:
+                service = KnowledgeService(session, user_context, **options)
+                hits = service.search_knowledge(values.query, device_id=values.device_id, top_k=values.top_k)
+            else:
+                service = ScopedKnowledgeService(session, user_context, scope=retrieval_scope, **options)
+                model, hits = service.search_scoped(values.query, top_k=values.top_k)
+            evidence = [
                 {
                     "chunk_id": chunk.chunk_id,
                     "document_id": chunk.document_id,
@@ -147,6 +147,24 @@ class BusinessTools:
                 }
                 for chunk, score in hits
             ]
+            if retrieval_scope is None:
+                return evidence
+            versions_by_model: dict[str | None, set[str]] = {}
+            for chunk, _ in hits:
+                versions_by_model.setdefault(chunk.applicable_model, set()).add(chunk.document_version)
+            multiple_versions = any(len(versions) > 1 for versions in versions_by_model.values())
+            return {
+                "retrieval_status": "EVIDENCE_FOUND" if evidence else "NO_APPLICABLE_EVIDENCE",
+                "retrieval_scope": retrieval_scope.mode,
+                "scope_source": retrieval_scope.source,
+                "target_device_id": retrieval_scope.target_device_id,
+                "target_model": model,
+                "evidence": evidence,
+                "multiple_versions_detected": multiple_versions,
+                "version_notice": "检索到同型号的多个版本，请按各版本的适用条件核实。" if multiple_versions else None,
+                "message": (None if evidence else
+                            "未找到可确认适用于目标型号的维修规范，请勿使用其他型号文档替代。"),
+            }
         return self._invoke(arguments, SearchKnowledgeInput, search)
 
     def get_device(self, arguments: object, *, user_context: UserContext) -> ToolResult:

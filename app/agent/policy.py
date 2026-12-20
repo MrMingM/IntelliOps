@@ -1,4 +1,6 @@
 """B2 runtime policy. Only the authenticated application may construct task configuration."""
+from __future__ import annotations
+
 import hashlib
 import json
 import math
@@ -12,6 +14,7 @@ from app.agent.executor import ExecutionResult, ExecutionStatus, READ_TOOLS, WRI
 from app.agent.llm_client import ToolCall
 from app.agent.registry import DispatchResult
 from app.core.security import UserContext, can_access_store
+from app.rag.scope import RetrievalScope
 from app.services.ticket_service import normalize_issue_type
 from app.tools.schemas import CreateTicketInput, GetDeviceInput, SearchKnowledgeInput
 
@@ -32,6 +35,12 @@ class PolicyDecisionType(StrEnum):
     APPROVAL = "APPROVAL"
 
 
+class KnowledgeScope(StrEnum):
+    AUTO = "AUTO"
+    GENERAL = "GENERAL"
+    DEVICE_SCOPED = "DEVICE_SCOPED"
+
+
 class PolicyTaskConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
     task_mode: TaskMode = TaskMode.READ_ONLY
@@ -39,6 +48,8 @@ class PolicyTaskConfig(BaseModel):
     require_evidence: bool = False
     scoped_store_id: str | None = None
     approved_operation_fingerprints: frozenset[str] = frozenset()
+    knowledge_scope: KnowledgeScope = KnowledgeScope.AUTO
+    target_device_id: str | None = None
 
 
 class VerifiedDevice(BaseModel):
@@ -118,6 +129,8 @@ class PolicyContext:
     collected_evidence: list[EvidenceRecord] = field(default_factory=list)
     denied_devices: set[str] = field(default_factory=set)
     tool_call_count: int = 0
+    knowledge_scope: KnowledgeScope = KnowledgeScope.AUTO
+    target_device_id: str | None = None
 
     @classmethod
     def from_config(cls, user_context, task_id, config: PolicyTaskConfig, max_tool_calls,
@@ -127,7 +140,50 @@ class PolicyContext:
             allowed = allowed & config.authorized_actions
         return cls(user_context, task_id, config.task_mode, frozenset(allowed & set(registered_tools)),
                    config.require_evidence, config.scoped_store_id,
-                   config.approved_operation_fingerprints, max_tool_calls)
+                   config.approved_operation_fingerprints, max_tool_calls,
+                   knowledge_scope=config.knowledge_scope, target_device_id=config.target_device_id)
+
+    def resolve_retrieval_scope(self, proposed: ProposedToolCall) -> RetrievalScope | RuleEvaluation:
+        try:
+            args = SearchKnowledgeInput.model_validate(proposed.parsed_arguments)
+        except ValidationError:
+            return evaluation("R5", D.NEED_INFO, "检索参数缺失或无效", ("valid_search_arguments",),
+                              "correct_arguments")
+        requested = args.device_id
+        configured = self.target_device_id
+        if requested in self.denied_devices or configured in self.denied_devices:
+            return evaluation("R5", D.DENY, "无权检索目标设备的维修规范")
+
+        def bind(device_id, source, mode="device_scoped"):
+            device = self.verified_devices.get(device_id)
+            return RetrievalScope(mode=mode, target_device_id=device_id,
+                                  target_model=device.model if device else None, source=source)
+
+        if self.knowledge_scope == KnowledgeScope.GENERAL:
+            return bind(requested, "explicit_config", "general")
+        if configured is not None:
+            if requested is not None and requested != configured:
+                return evaluation("R5", D.NEED_INFO, "检索设备与任务指定设备不一致",
+                                  ("matching_target_device",), "confirm_configured_target_device")
+            if configured not in self.verified_devices:
+                return evaluation("R5", D.NEED_INFO, "请先核实任务指定设备",
+                                  ("verified_device",), "call_get_device")
+            return bind(configured, "explicit_config")
+        if requested is not None:
+            if requested in self.verified_devices:
+                return bind(requested, "model_device_id_verified")
+            if self.knowledge_scope == KnowledgeScope.AUTO:
+                return bind(requested, "model_device_id_pending_verification")
+            return evaluation("R5", D.NEED_INFO, "请先核实指定设备", ("verified_device",), "call_get_device")
+        if len(self.verified_devices) == 1:
+            return bind(next(iter(self.verified_devices)), "auto_sole_verified_device")
+        if not self.verified_devices:
+            if self.knowledge_scope == KnowledgeScope.AUTO:
+                return RetrievalScope(mode="general", source="general_default")
+            return evaluation("R5", D.NEED_INFO, "缺少已核实的目标设备", ("verified_device",),
+                              "call_get_device")
+        return evaluation("R5", D.NEED_INFO, "已核实多台设备，请明确检索目标",
+                          ("unambiguous_target_device",), "specify_verified_device_id")
 
     def operation_fingerprint(self, arguments: dict[str, Any]) -> str:
         payload = {"task_id": self.task_id, "user_id": self.user_context.user_id,
@@ -137,7 +193,8 @@ class PolicyContext:
         return hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=True,
                                          separators=(",", ":")).encode()).hexdigest()
 
-    def record_tool_outcome(self, tool_name: str, parsed_arguments, execution_result):
+    def record_tool_outcome(self, tool_name: str, parsed_arguments, execution_result,
+                            effective_retrieval_scope: RetrievalScope | None = None):
         if isinstance(execution_result, ExecutionResult):
             success = execution_result.status == ExecutionStatus.SUCCESS
         elif isinstance(execution_result, DispatchResult):
@@ -163,9 +220,23 @@ class PolicyContext:
                     return
                 self.verified_devices[device.device_id] = device
                 self.denied_devices.discard(device.device_id)
-            elif tool_name == "search_knowledge" and success and isinstance(data, list):
-                args = SearchKnowledgeInput.model_validate(parsed_arguments)
-                if args.device_id is None or args.device_id not in self.verified_devices:
+            elif tool_name == "search_knowledge" and success:
+                scope = effective_retrieval_scope
+                if scope is not None and scope.mode != "device_scoped":
+                    return
+                target = (scope.target_device_id if scope is not None else
+                          SearchKnowledgeInput.model_validate(parsed_arguments).device_id)
+                device = self.verified_devices.get(target)
+                if device is None or target in self.denied_devices:
+                    return
+                if isinstance(data, dict):
+                    if (scope is None or data.get("retrieval_status") != "EVIDENCE_FOUND"
+                            or data.get("retrieval_scope") != "device_scoped"
+                            or data.get("target_device_id") != target
+                            or data.get("target_model") != device.model):
+                        return
+                    data = data.get("evidence")
+                if not isinstance(data, list):
                     return
                 for item in data:
                     if not isinstance(item, dict):
@@ -173,9 +244,13 @@ class PolicyContext:
                     try:
                         evidence = EvidenceRecord.model_validate({
                             **{k: item[k] for k in ("chunk_id", "document_id", "document_version", "applicable_model")},
-                            "queried_device_id": args.device_id,
+                            "queried_device_id": target,
                         })
                     except (KeyError, ValidationError):
+                        continue
+                    if (evidence.applicable_model not in (None, device.model)
+                            or not all(value.strip() for value in (
+                                evidence.chunk_id, evidence.document_id, evidence.document_version))):
                         continue
                     if evidence not in self.collected_evidence:
                         self.collected_evidence.append(evidence)
@@ -304,9 +379,21 @@ class ApprovalRule:
 PRIORITY = {D.ALLOW: 0, D.APPROVAL: 1, D.NEED_INFO: 2, D.DENY: 3}
 
 
+class KnowledgeScopeRule:
+    rule_id = "R5"
+
+    def evaluate(self, context, proposed):
+        if proposed.tool_name == "search_knowledge":
+            resolution = context.resolve_retrieval_scope(proposed)
+            if isinstance(resolution, RuleEvaluation):
+                return resolution
+
+
 class PolicyEngine:
     def __init__(self, rules):
         self.rules = tuple(rules)
+        if not any(isinstance(rule, KnowledgeScopeRule) for rule in self.rules):
+            self.rules += (KnowledgeScopeRule(),)
 
     def evaluate(self, context: PolicyContext, proposed: ProposedToolCall) -> PolicyDecision:
         triggered = []
@@ -325,4 +412,4 @@ class PolicyEngine:
 
 def build_default_policy_engine(extra_rules=()) -> PolicyEngine:
     return PolicyEngine((KnownToolRule(), AuthorizationRule(), PrerequisiteRule(),
-                         EvidenceRule(), ApprovalRule(), *extra_rules))
+                         EvidenceRule(), ApprovalRule(), KnowledgeScopeRule(), *extra_rules))

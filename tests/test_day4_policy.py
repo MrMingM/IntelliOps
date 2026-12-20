@@ -34,7 +34,7 @@ class EvidenceRegistry(FaultRegistry):
         super().__init__(wrapped, kind)
         self.models = iter(models)
 
-    def dispatch(self, name, raw, user, *, operation_id=None):
+    def dispatch(self, name, raw, user, *, operation_id=None, retrieval_scope=None):
         if name == "search_knowledge":
             self.calls.append((name, None))
             model = next(self.models)

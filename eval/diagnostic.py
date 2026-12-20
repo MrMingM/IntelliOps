@@ -82,6 +82,8 @@ class ObservedModel:
                 continue
             self.observed_ids.add(identifier)
             data = call["result"].get("data")
+            if call["name"] == "search_knowledge" and isinstance(data, dict):
+                data = data.get("evidence")
             if call["name"] == "search_knowledge" and isinstance(data, list):
                 self.exposures[identifier] = {
                     "arguments": call["arguments"], "model_request": self.request_number,
@@ -134,7 +136,7 @@ class DiagnosticRegistry(ToolRegistry):
                     verified_by_independent_session=verified, before=before, after=after,
                     pending_create_arguments=raw)
 
-    def dispatch(self, tool_name, raw_arguments, user_context, *, operation_id=None):
+    def dispatch(self, tool_name, raw_arguments, user_context, *, operation_id=None, retrieval_scope=None):
         started = perf_counter()
         args = parse_arguments(raw_arguments) or {}
         create = None
@@ -152,7 +154,11 @@ class DiagnosticRegistry(ToolRegistry):
             self._event("before_write_failure", arguments=args,
                         tickets_unchanged=related_tickets(self.factory, create.device_id))
         else:
-            if operation_id is None:
+            if tool_name == "search_knowledge" and retrieval_scope is not None:
+                original = result = self.wrapped.dispatch(
+                    tool_name, raw_arguments, user_context, retrieval_scope=retrieval_scope,
+                )
+            elif operation_id is None:
                 original = result = self.wrapped.dispatch(tool_name, raw_arguments, user_context)
             else:
                 original = result = self.wrapped.dispatch(

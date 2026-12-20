@@ -178,9 +178,10 @@ class ReliableToolExecutor:
         self.max_write_attempts = max_write_attempts
         self.max_verify_attempts = max_verify_attempts
 
-    def execute(self, call: ToolCall, user_context: UserContext, *, tracker: OperationTracker) -> ExecutionResult:
+    def execute(self, call: ToolCall, user_context: UserContext, *, tracker: OperationTracker,
+                retrieval_scope=None) -> ExecutionResult:
         if call.name != WRITE_TOOL:
-            return self._execute_read(call, user_context)
+            return self._execute_read(call, user_context, retrieval_scope)
         context = tracker.context_for(call, user_context)
         previous = tracker.results.get(context.operation_id)
         if previous is not None:
@@ -204,11 +205,13 @@ class ReliableToolExecutor:
         tracker.results[context.operation_id] = result
         return result
 
-    def _execute_read(self, call: ToolCall, user: UserContext) -> ExecutionResult:
+    def _execute_read(self, call: ToolCall, user: UserContext, retrieval_scope=None) -> ExecutionResult:
         started = perf_counter()
+        metadata = {"retrieval_scope": retrieval_scope} if (
+            call.name == "search_knowledge" and retrieval_scope is not None) else {}
         for attempt in range(1, self.max_read_attempts + 1):
             try:
-                raw = self.registry.dispatch(call.name, call.arguments, user)
+                raw = self.registry.dispatch(call.name, call.arguments, user, **metadata)
                 code = raw.error.code if raw.error else ""
                 if raw.success:
                     status = ExecutionStatus.SUCCESS

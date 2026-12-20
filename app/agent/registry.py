@@ -58,6 +58,7 @@ class ToolRegistry:
     def dispatch(
         self, tool_name: str, raw_arguments: str, user_context: UserContext, *,
         operation_id: str | None = None,
+        retrieval_scope=None,
     ) -> DispatchResult:
         started = perf_counter()
         entry = self._tools.get(tool_name)
@@ -79,6 +80,8 @@ class ToolRegistry:
         _, handler = entry
         if tool_name == "create_ticket" and operation_id is not None:
             result = handler(arguments, user_context=user_context, operation_id=operation_id)
+        elif tool_name == "search_knowledge" and retrieval_scope is not None:
+            result = handler(arguments, user_context=user_context, retrieval_scope=retrieval_scope)
         else:
             result = handler(arguments, user_context=user_context)
         return DispatchResult(**result.model_dump(), duration_ms=(perf_counter() - started) * 1000,

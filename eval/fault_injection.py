@@ -18,8 +18,11 @@ class FaultInjectingToolRegistry(ToolRegistry):
     def get_schemas(self) -> list[dict[str, Any]]:
         return self._registry.get_schemas()
 
-    def dispatch(self, tool_name: str, raw_arguments: str, user_context: UserContext) -> DispatchResult:
+    def dispatch(self, tool_name: str, raw_arguments: str, user_context: UserContext, *,
+                 operation_id=None, retrieval_scope=None) -> DispatchResult:
         if tool_name != self._tool_name:
-            return self._registry.dispatch(tool_name, raw_arguments, user_context)
+            metadata = {key: value for key, value in (
+                ("operation_id", operation_id), ("retrieval_scope", retrieval_scope)) if value is not None}
+            return self._registry.dispatch(tool_name, raw_arguments, user_context, **metadata)
         started = perf_counter()
         return DispatchResult.failure("DB_ERROR", "数据库操作失败。", duration_ms=(perf_counter() - started) * 1000)

@@ -239,7 +239,9 @@ class LangGraphAgent(BaselineAgent):
                 raise RuntimeError("没有有效的策略放行，禁止执行工具")
             call = _current_call(state)
             proposed = ProposedToolCall.from_call(call)
-            execution = self.tool_executor.execute(call, user_context, tracker=tracker)
+            scope = context.resolve_retrieval_scope(proposed) if call.name == "search_knowledge" else None
+            metadata = {"retrieval_scope": scope} if scope is not None else {}
+            execution = self.tool_executor.execute(call, user_context, tracker=tracker, **metadata)
             if call.name == "create_ticket":
                 write_results.append(execution)
             trace.record_tool_call(
@@ -249,7 +251,8 @@ class LangGraphAgent(BaselineAgent):
                 verification_attempts=execution.verification_attempts,
                 needs_verification=execution.needs_verification, policy_decision=decision,
             )
-            context.record_tool_outcome(call.name, proposed.parsed_arguments, execution)
+            context.record_tool_outcome(call.name, proposed.parsed_arguments, execution,
+                                        effective_retrieval_scope=scope)
             patch = {
                 **trusted_snapshot(),
                 "messages": [*state["messages"], execution.to_tool_message()],

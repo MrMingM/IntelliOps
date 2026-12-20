@@ -179,7 +179,10 @@ class BaselineAgent:
                 if self.tool_executor is not None:
                     dispatched = trace.tool_call_count < self.max_tool_calls
                     if dispatched:
-                        execution = self.tool_executor.execute(call, user_context, tracker=tracker)
+                        scope = (context.resolve_retrieval_scope(proposed)
+                                 if context is not None and call.name == "search_knowledge" else None)
+                        metadata = {"retrieval_scope": scope} if scope is not None else {}
+                        execution = self.tool_executor.execute(call, user_context, tracker=tracker, **metadata)
                     else:
                         execution = skipped_execution(call, "TOOL_BUDGET_EXCEEDED", "已达到工具调用上限，未执行本次调用")
                         budget_exceeded = True
@@ -194,7 +197,10 @@ class BaselineAgent:
                         policy_decision=policy_payload,
                     )
                     if context is not None and dispatched:
-                        context.record_tool_outcome(call.name, proposed.parsed_arguments, execution)
+                        context.record_tool_outcome(
+                            call.name, proposed.parsed_arguments, execution,
+                            effective_retrieval_scope=scope if dispatched else None,
+                        )
                     messages.append(execution.to_tool_message())
                     continue
                 if trace.tool_call_count >= self.max_tool_calls:
